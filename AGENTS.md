@@ -1,29 +1,19 @@
 # DDR Hue
 
-DDR Hue is a Windows desktop controller for Dance Dance Revolution and Dancing Stage in MAME. It reads arcade lamp states, previews them in WinForms, and drives two Philips Hue Play bars independently in one Entertainment area.
+DDR Hue is a Python/Tk Windows companion for MAME DDR and Dancing Stage. It previews cabinet outputs and uses Hue Entertainment to drive independently assigned light channels in one area.
 
-## Entry points and code
+## Code and behavior
 
-- Start DDR Hue.cmd opens DDR-Hue.ps1 in Windows PowerShell 5.1 with STA enabled. DDR-Hue.ps1 owns the GUI, setup, game picker, connection states, and stream lifecycle.
-- GameCatalog.ps1 reads MAME's configured ROM directories and matches local sets to MAME game titles. MameGame.cs launches the selected game with network output and Snapshot.lua.
-- Snapshot.lua discovers registered legacy MAME output IDs and emits full snapshots, including zero-valued and newly registered outputs. MameFeed.cs decodes snapshots, handles TCP 8000 for separately launched MAME, and encodes HueStream frames.
-- Mappings.ps1 converts signals to bar colors. Keep the default marquee behavior at 0%, 50%, and 100% for zero, one, or two halogen inputs. Preserve configurable neon colors, brightness and overlap behavior.
-- Bridge.ps1 handles pinned HTTPS requests and resolves Hue services to area channels. HueDatagrams.cs is the existing OpenSSL DTLS transport for UDP 2100. Keep high-frequency updates on Hue Entertainment.
-- Cabinet.lay is the existing System 573 cabinet layout used by the virtual preview.
+- Start DDR Hue.cmd launches ddr_hue.py using the local virtual environment if present. ddr_hue.py owns the game picker, cabinet view, Hue setup, per-channel light assignments and I/O lifecycle.
+- mame.py scans configured ROM directories, matches sets against MAME's catalog, launches a game, and parses MAME output. Snapshot.lua discovers registered names in legacy MAME, including zero-valued lamps. Preserve TCP attach for separately launched MAME.
+- Match portable assignments by their cabinet role using the outputs actually present. Prefer explicit halogen and neon signals, with older System 573 fallbacks. Keep unknown outputs visible and selectable by exact name.
+- settings.py saves preferences and renders per-light RGB. Preserve the off/50%/100% marquee defaults and configurable neon modes. hue.py resolves channel membership at stream start, pins local bridge HTTPS, and uses the Hue Entertainment Python dependency for DTLS.
+- The diagram is a cabinet front elevation with dance stages below it. Maintain meaningful positions and distinguish absent, zero, and active signals.
 
 ## Develop and test
 
-Open this folder in VS Code. Use 64-bit Windows PowerShell 5.1 for runtime verification. Run the hardware-free check from the repository root:
+Use Python 3.11+ with Tk. Install requirements.txt in a local .venv when testing Hue. Run python -m unittest discover -v and python ddr_hue.py --smoke-test. Hardware-free tests use synthetic values and must never touch pairing files. Record which MAME and Hue behaviors were tested on hardware.
 
-    powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File .\DDR-Hue.ps1 -SmokeTest
+The original Windows install uses MAME 0.249 in a folder named DDR MAME 246. Treat the D: repository and live installation as separate. Work on a feature branch from develop, verify changes before merging, and deploy to the live MAME installation when requested. main is the release baseline.
 
-On the original PC, append -TestGamePicker to also scan the known MAME installation and check picker selection and refresh. The existing game picker test assumes ddr3mk is installed. Smoke tests exercise startup, dialogs, demo, signal decoding and two-channel packet encoding. For changes to real connection behavior, document what was verified against MAME or a Hue Bridge and what still needs hardware verification.
-
-The original PC installation is D:\DDR MAME 246. Its executable reports MAME 0.249. On ddr3mk, body left/right high/low and speaker are the observed legacy signals. The literal halogen and neon names are preferred when present. Keep all available raw output names visible, including unmapped outputs.
-
-## Settings and deployment
-
-- Keep the source repo independent of the live installation. The installed controller is in the DDR Hue subfolder of the MAME installation. Its sibling Litra Glow launcher is a separate integration.
-- Use an Entertainment area for streaming. A regular Hue room can contain the same bars and is managed separately by Hue.
-- Keep PC.json, Pairing.xml, prior Litra Glow credentials, bridge pins, private settings, MAME binaries, ROMs, CHDs, and NVRAM out of Git. Test with synthetic inputs where possible. Never paste or log API keys.
-- Update README.md for user-facing setup or startup changes. Verify a development change here before copying it into the live MAME installation.
+Settings and pairing data belong in the user's profile. Keep both files, legacy pairing material, private settings, MAME binaries, ROMs, disk images and NVRAM out of Git. Update README.md when public setup changes.

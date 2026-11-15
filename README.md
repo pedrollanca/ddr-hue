@@ -1,40 +1,53 @@
-﻿# DDR Hue for Windows
+# DDR Hue
 
-## Start here
+DDR Hue is a Windows companion for MAME's Dance Dance Revolution and Dancing Stage games. Launch a local game, see the cabinet lamps change in real time, and route those signals to Philips Hue lights.
 
-1. Extract the entire folder to a writable location. Keep the files together. Double-click **Start DDR Hue.cmd**.
-2. On the **MAME** setup tab, select your existing mame.exe. The manual game short name is used if no DDR sets are detected. The defaults match the installation inspected here. Leave the network host at 127.0.0.1 when MAME runs on this PC. The overlay option selects the cabinet view if the game has that artwork installed.
-3. In the Philips Hue app, open **Settings > Entertainment areas**, then create or edit a dedicated Entertainment area and put both Play bars in it. If you already made a room called DDR, you can use the same lights in a separate Entertainment area. You can start with a single-bar area and rerun discovery after adding the second.
-4. In **Bridge**, enter the bridge's local IPv4 address from the Hue app. Select the compatible 64-bit Strawberry Perl OpenSSL folder. This PC already has it at C:\Strawberry\c\bin. On another PC, use a 64-bit Strawberry Perl installation whose c\bin contains openssl.exe, libssl-3-x64__.dll and libcrypto-3-x64__.dll. The transport also uses SSL_handle_events, available in OpenSSL 3.2 and later. OpenSSL 3.6.1 was found here. Confirm the IP belongs to your bridge before pairing. Setup pins the public key presented at that address, then uses that pin for subsequent requests. On the same PC and Windows account as the original DDR setup, click **Use previous DDR pairing** to validate and reuse the saved credentials and bridge pin from the Litra Glow folder beside mame.exe. A fresh pairing requires pressing the physical bridge button and clicking **Pair**.
-5. In **Entertainment**, click **Refresh areas**, select the area, then assign the marquee and neon bars by name. Click **Save setup**. If you want the virtual preview only, save the MAME settings and skip the Hue tabs.
-6. Close any currently running MAME first, then choose a game from **DDR version** and click **Launch MAME**. **Scan games** refreshes the list from MAME's configured ROM folders. The picker matches local sets to MAME's game catalog. MAME checks ROM and disk dependencies when launching. Click **Start Hue** when ready. Stop any other app streaming to the bridge first, including the legacy DDR Hue speaker controller. **Stop Hue** releases the area. **Demo** exercises the preview without opening a bridge session. **Check lights** requests each assigned bar's Zigbee connectivity from the bridge.
+## Requirements
 
-The new controller runs alongside the installation as a separate package. The original Litra Glow launcher remains available for USB lighting. Its default launch also starts the old one-bar Hue streamer. Close it before using the new launcher for MAME. For a manual attach from the Litra launcher, the old script must be invoked with -NoHue and MAME must be configured for network output at the applicable .ini level.
+- Windows and [Python 3.11 or newer](https://www.python.org/downloads/windows/) with Tcl/Tk and pip. The standard Python installer includes both.
+- An existing MAME installation with your own DDR or Dancing Stage game files. The local snapshot path is verified with MAME 0.249 and uses the legacy output manager also present in 0.246.
+- For physical lights, a Hue Bridge and color-capable Hue lights on the local network. The app uses the [Hue Entertainment Python library](https://pypi.org/project/hue-entertainment/) for DTLS streaming.
 
-## Signals and brightness
+The previous controller ran in PowerShell and used OpenSSL from Strawberry Perl. This version uses Python and obtains its streaming dependencies through pip. Demo and MAME preview can run with just Python and Tk.
 
-**Bar 1** starts at 0%, 50%, and 100% for zero, one, and two active halogen inputs. Warm white is an adjustable RGB color. These are software levels. The perceived brightness and color depend on the bar and its color gamut.
+## Install and launch
 
-**Bar 2** uses separate colors and levels for woofer and top. When both are on, Blend averages their RGB after scaling. Woofer priority and Top priority give the selected source precedence. Shared color uses the woofer color and brightness whenever either input is on.
+Download or clone this repository and open **Command Prompt** in its folder. Run:
 
-Mappings prefer the literal halogen and neon names. The installed MAME 0.249 executable in the folder named DDR MAME 246 registers different names for ddr3mk. The default approximation maps each side's pair of body lights to one halogen input and uses speaker for neon woofer. The top neon stays dark if its source is absent. In Mappings, enter exact names from Received output. A plus sign combines multiple sources with OR. A semicolon introduces a fallback evaluated only when the previous group contains no known output. A blank mapping disables that input.
+~~~bat
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+~~~
 
-The cabinet preview reuses the existing layout's lamp positions. A dark indicator means the name is absent, muted blue means zero, and mint means nonzero. The Received output list shows the most recent values for every output discovered while connected, including outputs without Hue assignments. It is a live view rather than an event log.
+Double-click **Start DDR Hue.cmd**. In **Setup**, browse to **mame.exe**. The app scans MAME's configured ROM folders for directories, ZIPs and 7z files matching its DDR or Dancing Stage catalog. Choose a version at the top and click **Launch MAME**. Use **Scan games** after adding files. MAME checks the ROM and disk dependencies when launching each game.
 
-## MAME attachment and Hue limits
+**Demo** animates the virtual cabinet. The diagram shows top and marquee lights above the monitor, body lights beside it, buttons and woofer below it, and both dance stages at floor level. The list shows raw output names and values, including signals without light assignments. The overlay option uses the existing cabinet artwork installed for the game.
 
-Launch MAME passes -output network on the command line without editing mame.ini. This launch also reads local Lua snapshots of MAME's output manager, including zero-valued lamps and names registered after launch. The snapshot path uses the legacy MAME output ID range and was verified with the installed 0.249 binary. Launching from this app selects its input snapshot script in place of any autoboot script supplied by configuration. An independently launched MAME can be attached automatically through TCP 8000. Start it with -output network. TCP-only attach can only display names sent by MAME while the connection is open. If you edit an .ini for manual attachment, check per-game overrides as well. Use a trusted local network for remote attachment.
+For a standalone MAME process, start it with **-output network** and set **MAME network host** to that PC. The default is **127.0.0.1** on TCP 8000. TCP attach can only show signals MAME sends during the connection. On supported MAME builds, the app's own launcher uses a Lua script to discover registered lamps that are currently off.
 
-Entertainment uses the Bridge CLIP v2 API to open one area and a DTLS stream on UDP 2100 to address distinct channels. The app resolves current channel IDs from the assigned entertainment services each time it opens the stream. This controller expects the dedicated area to contain exactly the assigned one or two single-channel bars. Hue Sync or another active Entertainment client may hold the stream. There is no fast REST fallback. The GUI reports DTLS writes and, on request, bridge-reported Zigbee connectivity. Entertainment frames have no individual lamp acknowledgement. With no MAME signal, the app sends black while the stream stays open.
+## Set up Hue
 
-## Move to another PC
+1. In the Hue phone app, open **Settings → Entertainment areas** and add the lights to one area. A Hue room can contain the same lights.
+2. In DDR Hue **Setup**, enter the bridge's local IPv4 address. For a new pairing, confirm the IP, press the physical bridge button and click **Pair bridge**. The app pins the certificate presented during pairing. If you used the old DDR controller on the same Windows account, use **Use previous DDR pairing** to reuse its existing credentials.
+3. Click **Refresh areas** and choose the area. In **Lights**, click **Add light**, select a Hue channel, then choose a behavior and signal. Save and repeat for the other lights. Click **Start Hue** to open one Entertainment session over UDP 2100. Stop other streaming apps first. **Check lights** queries bridge-reported Zigbee status.
 
-Copy or extract the app folder to a writable location on the other PC. Copy Mappings.json from the old app folder if you customized the mappings. The MAME path, bridge IP, bar assignments and OpenSSL location are saved per Windows account in %LOCALAPPDATA%\DDR-Hue\PC.json. Hue credentials in Pairing.xml are protected for that Windows login on that PC. Use Setup again to choose the MAME executable and OpenSSL folder, pair the bridge, and rediscover the area. No credentials are included in the package. MAME, game files, artwork for the in-game view and Strawberry Perl are installed separately.
+The first assignment starts with **Marquee** and warm white at off/50%/100%. The second starts with **Blend** and separate woofer and top neon colors. You can change each light's inputs, mode, color, brightness and label. Add a **Single** assignment for a button, dance panel, or other output. Each Hue channel can have one assignment. The area and Bridge determine the available channel count. A multi-zone light may expose several channels.
 
-## Verification
+Use named signals such as **Marquee left** and **Woofer neon** across games. DDR Hue resolves them from the running game's outputs. It recognizes halogen 1 and can fall back to the left cabinet high/low pair on older System 573 games. It recognizes both neon woofer and speaker. Absent signals stay dark. For another signal, run the game once and choose one of its discovered **Raw:** outputs. Raw assignments follow the exact output name.
 
-- Windows PowerShell 5.1 / WinForms startup, Setup and Mappings dialogs, Demo, snapshot parser, marquee levels, and two-channel HueStream frame encoding.
-- Installed MAME 0.249 with ddr3mk and a workspace copy of NVRAM. The Lua discovery read the real registered cabinet names and captured a deliberately late-created test output. The stock network attachment path was not confirmed because this session denied direct loopback client socket access.
-- The original one-bar integration log shows a successful DTLS session and speaker updates. The bridge HTTPS probe was unreachable from this session. Pairing, live area and channel discovery, physical two-bar output and its timing still need a hardware pass. A separate MAME 0.246 binary was unavailable.
+## Settings and migration
 
-Sources: [Philips Hue V2 developer guidance](https://developers.meethue.com/new-hue-api/), [Philips Hue Entertainment setup](https://www.philips-hue.com/en-us/explore-hue/blog/connect-hue-sync-with-netflix), [HueStream v2 protocol implementation](https://pkg.go.dev/github.com/cB-Sigma/hue/entertainment), [MAME output options](https://docs.mamedev.org/commandline/commandline-all.html), [current MAME System 573 driver](https://github.com/mamedev/mame/blob/master/src/mame/konami/ksys573.cpp).
+Preferences are saved in **%LOCALAPPDATA%\DDR-Hue\settings.json**, including the MAME path, last game, network host, overlay, area, light assignments and discovered outputs. Hue pairing is stored separately in **pairing.json** in the same folder. Keep pairing.json private because it contains bridge credentials. Both files are ignored by Git.
+
+To switch PCs, copy settings.json to keep your assignments, then update the MAME path, pair the bridge, and refresh areas to confirm the channels. The earlier PowerShell install has separate settings and can run independently.
+
+## Development
+
+Run the hardware-free checks from the repository folder:
+
+~~~bat
+.venv\Scripts\python.exe -m unittest discover -v
+.venv\Scripts\python.exe ddr_hue.py --smoke-test
+~~~
+
+See [AGENTS.md](AGENTS.md) for file responsibilities and development workflow. The repository contains no MAME executable, ROMs, disk images or credentials. A distribution license has not been selected.

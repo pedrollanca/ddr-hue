@@ -1,0 +1,65 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
+
+import mame
+from ddr_hue import App
+from shared_controls import lua_string, normalized_binding, write_profiles
+
+
+class SharedControlsTests(unittest.TestCase):
+    def profile(self, identity="hid-device", player=1):
+        return dict(id="test", name="Pad", device=identity, player=player,
+                    bindings={"Up": "JOY:HAT1UP", "Up-left": "KEYCODE_A"})
+
+    def test_device_is_saved_without_transient_joystick_number(self):
+        self.assertEqual(normalized_binding("JOYCODE_4_HAT1UP", {4: ("hid-device", "Pad")}),
+                         ("JOY:HAT1UP", "hid-device", "Pad"))
+        self.assertEqual(normalized_binding("KEYCODE_A", {}), ("KEYCODE_A", "", ""))
+        with self.assertRaises(ValueError):
+            normalized_binding("JOYCODE_3_BUTTON1", {})
+        with self.assertRaises(ValueError):
+            normalized_binding("JOYCODE_1_BUTTON1", {1: ("same", "A"), 2: ("SAME", "B")})
+
+    def test_profile_file_escapes_hardware_data_and_includes_diagonal(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "profiles.lua")
+            profile = self.profile(r'ID\" & \ joystíck')
+            write_profiles(path, [profile])
+            data = path.read_text(encoding="ascii")
+            self.assertIn(lua_string(profile["device"]), data)
+            self.assertIn(lua_string("Up-left"), data)
+            self.assertNotIn(profile["device"], data)
+
+    def test_auto_profile_order_and_explicit_selection(self):
+        app = App.__new__(App)
+        keyboard = dict(self.profile(""), id="keyboard")
+        pad = self.profile()
+        app.config = {"shared_profile": "auto", "shared_controllers": [keyboard, pad]}
+        self.assertEqual(app.shared_profiles_for_launch(), [pad, keyboard])
+        app.config["shared_profile"] = "keyboard"
+        self.assertEqual(app.shared_profiles_for_launch(), [keyboard])
+
+    def test_shared_launch_keeps_config_overrides_in_temporary_directory(self):
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            exe = folder / "mame.exe"
+            exe.touch()
+            original = folder / "cfg"
+            original.mkdir()
+            (original / "ddrs2k.cfg").write_text("original", encoding="utf-8")
+            profile = self.profile()
+            with patch("mame.config_directory", return_value=original):
+                with patch("mame.subprocess.Popen", return_value=Mock()) as spawn:
+                    process = mame.launch(str(exe), "ddrs2k", False, shared_profiles=[profile])
+            try:
+                args = spawn.call_args.args[0]
+                cfg = Path(args[args.index("-cfg_directory") + 1])
+                self.assertNotEqual(cfg, original)
+                self.assertEqual((cfg / "ddrs2k.cfg").read_text(), "original")
+                self.assertIn("-nowriteconfig", args)
+                self.assertIn("-joystick", args)
+                self.assertTrue(Path(spawn.call_args.kwargs["env"]["DDR_SHARED_INPUTS"]).is_file())
+            finally:
+                process.ddr_input_folder.cleanup()

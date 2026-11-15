@@ -1,3 +1,11 @@
+local shared = os.getenv("DDR_INPUT_SCRIPT")
+if shared then
+    local ok, error = pcall(dofile, shared)
+    if not ok then
+        print("DDR-INPUT-ERROR\t" .. tostring(error))
+        io.stdout:flush()
+    end
+end
 -- The output manager in MAME 0.246/0.249 assigns contiguous IDs from 12345.
 -- Continue from the first unused ID so outputs registered later are discovered too.
 local next_id = 12345

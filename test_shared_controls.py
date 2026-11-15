@@ -5,13 +5,28 @@ from unittest.mock import Mock, patch
 
 import mame
 from ddr_hue import App
-from shared_controls import lua_string, normalized_binding, write_profiles
+from shared_controls import capture_command, lua_string, normalized_binding, write_profiles
 
 
 class SharedControlsTests(unittest.TestCase):
     def profile(self, identity="hid-device", player=1):
         return dict(id="test", name="Pad", device=identity, player=player,
                     bindings={"Up": "JOY:HAT1UP", "Up-left": "KEYCODE_A"})
+
+    def test_capture_command_has_no_game_and_preserves_input_provider(self):
+        folder = Path("isolated capture")
+        exe = Path("mame.exe")
+        config = "joystickprovider dinput\nkeyboardprovider rawinput\nmultikeyboard 0\nrompath real-roms"
+        for flag in ("-global_inputs", "-background_input"):
+            command = capture_command(exe, folder, f"{flag} description", config)
+            self.assertEqual(command[:4], [str(exe), "-noreadconfig", "-video", "none"])
+            self.assertIn(flag, command)
+            self.assertEqual(command[command.index("-joystickprovider") + 1], "dinput")
+            self.assertIn("-nomultikeyboard", command)
+            self.assertEqual(command[command.index("-rompath") + 1], str(folder / "roms"))
+            self.assertNotIn("real-roms", command)
+        with self.assertRaises(ValueError):
+            capture_command(exe, folder, "", config)
 
     def test_device_is_saved_without_transient_joystick_number(self):
         self.assertEqual(normalized_binding("JOYCODE_4_HAT1UP", {4: ("hid-device", "Pad")}),

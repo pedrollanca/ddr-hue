@@ -1,0 +1,16 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.coverage.run]
+branch = true
+source = ["ddr_hue", "scripts"]
+
+[tool.coverage.report]
+fail_under = 50
+show_missing = true
+skip_covered = true
+precision = 1

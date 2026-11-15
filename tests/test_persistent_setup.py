@@ -1,12 +1,15 @@
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 from ddr_hue import hue
-from ddr_hue.mame.cabinets import cabinet_layout
-from ddr_hue.ui.controller_editor import ControllerEditor
 from ddr_hue.lighting_demo import Demo
+from ddr_hue.mame.cabinets import cabinet_layout
 from ddr_hue.mame.shared_controls import guided_actions
+from ddr_hue.settings import migrate_local_data
+from ddr_hue.ui.controller_editor import ControllerEditor
 
 
 class PersistentSetupTests(unittest.TestCase):
@@ -15,6 +18,22 @@ class PersistentSetupTests(unittest.TestCase):
         cache = json.loads(json.dumps(hue.cache_areas("192.0.2.1", [area])))
         self.assertEqual(hue.saved_areas(cache, "192.0.2.1"), [area])
         self.assertEqual(hue.saved_areas(cache, "192.0.2.2"), [])
+
+    def test_settings_migrate_beside_launcher_without_overwriting_local_copy(self):
+        with TemporaryDirectory() as directory:
+            old = Path(directory) / "profile"
+            new = Path(directory) / "app"
+            old.mkdir()
+            new.mkdir()
+            (old / "settings.json").write_text('{"game":"ddr3mk"}', encoding="utf-8")
+            (old / "pairing.json").write_text('{"test":"fixture"}', encoding="utf-8")
+            (new / "settings.json").write_text('{"game":"ddrmax"}', encoding="utf-8")
+            (old / "controller-profiles").mkdir()
+            migrate_local_data(new, old)
+            self.assertEqual(json.loads((new / "settings.json").read_text())["game"], "ddrmax")
+            self.assertEqual(json.loads((new / "pairing.json").read_text())["test"], "fixture")
+            self.assertTrue((old / "pairing.json").exists())
+            self.assertTrue((new / "controller-profiles").is_dir())
 
     def test_auto_layout_and_manual_override(self):
         self.assertEqual(cabinet_layout("Auto", "ddrs2k"), "Solo")
@@ -35,7 +54,7 @@ class PersistentSetupTests(unittest.TestCase):
 
     def test_guided_skip_advances_without_changing_a_binding(self):
         editor = ControllerEditor.__new__(ControllerEditor)
-        editor.pending = ("request", "Start")
+        editor.pending = ("request", "Start", False)
         editor.guided = True
         editor.skip = Mock()
         editor.mappings = {"Start": Mock()}

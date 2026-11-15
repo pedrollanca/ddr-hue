@@ -58,6 +58,7 @@ class Bridge:
                 key = x509.load_der_x509_certificate(cert).public_key()
                 fingerprint = "spki:" + hashlib.sha256(
                     key.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)).hexdigest()
+            # Check the bridge pin before transmitting the stored application key.
             if not pairing and self.pairing.get("pin") != fingerprint:
                 raise ValueError("The bridge certificate changed. Check the bridge IP and pair again.")
             headers = {"Content-Type": "application/json"}
@@ -167,9 +168,9 @@ def import_legacy(executable, host, legacy_settings=None):
     """Read the old Windows user's DPAPI-protected pairing without PowerShell."""
     import ctypes as c
     from pathlib import Path
-    from xml.etree import ElementTree
 
-    from cryptography.hazmat.primitives.serialization import load_pem_public_key, Encoding, PublicFormat
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_pem_public_key
+    from defusedxml import ElementTree
 
     class Blob(c.Structure):
         _fields_ = [("size", c.c_uint32), ("data", c.POINTER(c.c_ubyte))]

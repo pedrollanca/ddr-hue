@@ -1,4 +1,8 @@
 # Local Hue credentials and settings
+settings.json
+pairing.json
+controller-profiles/
+AGENTS.md
 Pairing.xml
 bridge-keys.xml
 bridge-pubkey.pem
@@ -29,7 +33,12 @@ work/
 __pycache__/
 *.py[cod]
 .venv/
-settings.json
-pairing.json
 .python/
-controller-profiles/
+
+# Build and quality reports
+.coverage
+.coverage.*
+.ruff_cache/
+dist/
+reports/
+htmlcov/

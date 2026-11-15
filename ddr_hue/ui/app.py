@@ -11,13 +11,25 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
-from ddr_hue import hue
+from ddr_hue import __version__, hue
 from ddr_hue.lighting_demo import Demo, ManualTest, colors_for_step
 from ddr_hue.mame import core as mame
 from ddr_hue.mame.cabinets import LAYOUTS, cabinet_layout
 from ddr_hue.mame.controller_profiles import profile_directory
-from ddr_hue.settings import (DEFAULTS, MODES, DATA_DIR, PAIRING_FILE, SETTINGS_FILE,
-                      light_rgb, load, new_light, save, validate_light)
+from ddr_hue.settings import (
+    DATA_DIR,
+    DEFAULTS,
+    LEGACY_DATA_DIR,
+    MODES,
+    PAIRING_FILE,
+    SETTINGS_FILE,
+    light_rgb,
+    load,
+    migrate_local_data,
+    new_light,
+    save,
+    validate_light,
+)
 from ddr_hue.ui import theme as ui_theme
 from ddr_hue.ui.cabinet_view import Cabinet
 from ddr_hue.ui.controller_editor import ControllerEditor
@@ -104,9 +116,12 @@ class App:
         self.root.title("DDR Hue")
         self.root.minsize(920, 650)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
+        if not smoke:
+            migrate_local_data(DATA_DIR, LEGACY_DATA_DIR)
         self.config = load(SETTINGS_FILE, DEFAULTS) if not smoke else dict(DEFAULTS, lights=[], known_outputs={})
         self.credentials = load(PAIRING_FILE) if not smoke else {}
-        self.legacy = load(DATA_DIR / "PC.json") if not smoke and not self.config.get("legacy_lights_migrated") else {}
+        self.legacy = (load(LEGACY_DATA_DIR / "PC.json")
+                       if not smoke and not self.config.get("legacy_lights_migrated") else {})
         for new, old in (("mame", "Exe"), ("game", "Game"), ("host", "Host"), ("overlay", "Overlay"),
                          ("bridge", "Address"), ("area", "Area")):
             if old in self.legacy and not SETTINGS_FILE.exists():
@@ -466,7 +481,7 @@ class App:
 
         def task():
             if legacy:
-                return hue.import_legacy(exe, host, DATA_DIR / "Pairing.xml")
+                return hue.import_legacy(exe, host, LEGACY_DATA_DIR / "Pairing.xml")
             return hue.Bridge.pair(host)
 
         def paired(keys):
@@ -918,6 +933,7 @@ def sync_rows(tree, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"DDR Hue {__version__}")
     parser.add_argument("--smoke-test", action="store_true")
     args = parser.parse_args()
     root = tk.Tk()
@@ -935,6 +951,7 @@ def main():
             assert not app.pages["Cabinet"].winfo_manager()
             app.open_controller_editor()
             assert "Up-left" in app.controller_editor.mappings
+            assert app.controller_editor.capture_layout.get() == "Standard"
             app.controller_editor.close()
             app.page_name.set("Cabinet")
             app.show_page()

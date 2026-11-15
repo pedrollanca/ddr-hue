@@ -8,7 +8,14 @@ import uuid
 from ctypes import wintypes
 from tkinter import ttk
 
-from ddr_hue.mame.shared_controls import ACTIONS, Capture, guided_actions, normalized_binding
+from ddr_hue.mame.shared_controls import (
+    ACTIONS,
+    DIRECTIONS,
+    Capture,
+    guided_bindings,
+    keyboard_token,
+    normalized_binding,
+)
 from ddr_hue.ui.theme import BG, HIGHLIGHT, MUTED, PANEL
 
 
@@ -42,13 +49,16 @@ class ControllerEditor:
         self.next_prompt = None
         self.job = None
         self.guided = False
-        self.capture_layout = tk.StringVar(value=app.effective_layout())
+        self.capture_layout = tk.StringVar(value="Standard")
+        self.capture_alternates = tk.BooleanVar(value=False)
+        self.slot = tk.StringVar(value="Primary")
+        self.total_steps = 0
         frame = ttk.Frame(self.window, padding=16)
         frame.pack(fill="both", expand=True)
         self.prompt = tk.StringVar(value="Controller capture")
         self.progress = tk.StringVar(value="Choose Standard or Solo, then start capturing.")
         self.capture_panel = tk.Frame(frame, bg=PANEL, padx=16, pady=10, takefocus=True)
-        self.capture_panel.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 10))
+        self.capture_panel.grid(row=0, column=0, columnspan=5, sticky="ew", pady=(0, 10))
         tk.Label(self.capture_panel, textvariable=self.prompt, bg=PANEL, fg=HIGHLIGHT,
                  font=("Segoe UI", 19, "bold"), anchor="w").pack(fill="x")
         tk.Label(self.capture_panel, textvariable=self.progress, bg=PANEL, fg=MUTED,
@@ -64,20 +74,29 @@ class ControllerEditor:
                      state="readonly", width=6).grid(row=2, column=1, sticky="w")
         ttk.Label(frame, textvariable=self.device_name).grid(row=3, column=0, columnspan=3, sticky="w", pady=8)
         self.status = tk.StringVar(value="")
-        ttk.Label(frame, textvariable=self.status, wraplength=485).grid(row=4, column=0, columnspan=4, sticky="w")
+        ttk.Label(frame, textvariable=self.status, wraplength=485).grid(row=4, column=0, columnspan=5, sticky="w")
         self.mappings = {action: tk.StringVar(value=self.starting.get("bindings", {}).get(action, ""))
                          for action in ACTIONS}
-        self.buttons = []
-        for row, action in enumerate(ACTIONS, 5):
-            variable = self.mappings[action]
+        self.alternate_mappings = {action: tk.StringVar(value=self.starting.get("alternates", {}).get(action, ""))
+                                   for action in DIRECTIONS}
+        ttk.Label(frame, text="Primary", style="Heading.TLabel").grid(row=5, column=1, sticky="w", padx=8)
+        ttk.Label(frame, text="Alternate", style="Heading.TLabel").grid(row=5, column=2, sticky="w", padx=8)
+        self.buttons = {}
+        for row, action in enumerate(ACTIONS, 6):
             ttk.Label(frame, text=action).grid(row=row, column=0, sticky="w", pady=3)
-            ttk.Label(frame, textvariable=variable, width=29).grid(row=row, column=1, sticky="w", padx=8)
-            button = ttk.Button(frame, text="Capture", state="disabled", command=lambda a=action: self.arm(a))
-            button.grid(row=row, column=2, padx=4, sticky="ew")
-            self.buttons.append(button)
-            ttk.Button(frame, text="Clear", command=lambda v=variable: v.set("")).grid(row=row, column=3)
+            ttk.Label(frame, textvariable=self.mappings[action], width=19).grid(row=row, column=1, sticky="w", padx=8)
+            if action in self.alternate_mappings:
+                ttk.Label(frame, textvariable=self.alternate_mappings[action], width=19).grid(
+                    row=row, column=2, sticky="w", padx=8,
+                )
+            button = ttk.Button(frame, text="Capture", state="disabled",
+                                command=lambda a=action: self.arm(a, alternate=self.slot.get() == "Alternate"))
+            button.grid(row=row, column=3, padx=4, sticky="ew")
+            clear = ttk.Button(frame, text="Clear", command=lambda a=action: self.clear_binding(a))
+            clear.grid(row=row, column=4)
+            self.buttons[action] = button, clear
         footer = ttk.Frame(frame)
-        footer.grid(row=15, column=0, columnspan=4, sticky="ew", pady=(12, 0))
+        footer.grid(row=16, column=0, columnspan=5, sticky="ew", pady=(12, 0))
         self.form_layout = ttk.Combobox(footer, values=("Standard", "Solo"), textvariable=self.capture_layout,
                                         state="readonly", width=10)
         self.form_layout.pack(side="left", padx=(0, 7))
@@ -86,12 +105,22 @@ class ControllerEditor:
         self.wizard.pack(side="left")
         self.open_button = ttk.Button(footer, text="Manual capture", command=self.open_capture)
         self.open_button.pack(side="left", padx=7)
+        options = ttk.Frame(frame)
+        options.grid(row=17, column=0, columnspan=5, sticky="ew", pady=(6, 0))
+        ttk.Checkbutton(options, text="Guide: also capture alternate directions",
+                        variable=self.capture_alternates).pack(side="left")
+        ttk.Label(options, text="Edit slot").pack(side="left", padx=(14, 4))
+        slot = ttk.Combobox(options, values=("Primary", "Alternate"), textvariable=self.slot,
+                            state="readonly", width=10)
+        slot.pack(side="left")
+        slot.bind("<<ComboboxSelected>>", self.refresh_buttons)
         self.skip = ttk.Button(frame, text="Skip input", state="disabled", command=self.skip_input)
-        self.skip.grid(row=16, column=0, columnspan=2, sticky="w", pady=8)
+        self.skip.grid(row=18, column=0, columnspan=2, sticky="w", pady=8)
         self.stop = ttk.Button(frame, text="Stop capture", state="disabled", command=self.stop_input)
-        self.stop.grid(row=16, column=2, sticky="e", pady=8)
-        ttk.Button(frame, text="Save profile", command=self.save).grid(row=16, column=3, sticky="e", pady=8)
+        self.stop.grid(row=18, column=3, sticky="e", pady=8)
+        ttk.Button(frame, text="Save profile", command=self.save).grid(row=18, column=4, sticky="e", pady=8)
         self.window.bind("<F8>", self.skip_input)
+        self.capture_panel.bind("<KeyPress>", self.capture_key)
 
     def open_capture(self, guided=False):
         selected = self.app.catalog.get(self.app.game.get(), "") if self.app.catalog_exe == self.app.config["mame"] else ""
@@ -106,7 +135,7 @@ class ControllerEditor:
         self.progress.set("First input: Up" if guided else "Waiting for connected devices.")
         self.window.update_idletasks()
         try:
-            self.capture = Capture(self.app.config["mame"], selected)
+            self.capture = Capture(self.app.config["mame"], selected, attached_window=self.capture_panel.winfo_id())
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             self.prompt.set("Could not start capture")
             self.status.set(str(error))
@@ -121,23 +150,39 @@ class ControllerEditor:
         self.poll()
 
     def start_wizard(self):
-        self.steps = list(guided_actions(self.capture_layout.get() == "Solo"))
-        self.arm(self.steps.pop(0), wizard=True)
+        self.steps = guided_bindings(self.capture_layout.get() == "Solo", self.capture_alternates.get())
+        self.total_steps = len(self.steps)
+        self.arm_next()
 
-    def arm(self, action, wizard=False):
+    def arm_next(self):
+        action, alternate = self.steps.pop(0)
+        self.arm(action, wizard=True, alternate=alternate)
+
+    def refresh_buttons(self, _event=None):
+        alternate = self.slot.get() == "Alternate"
+        for action, (button, clear) in self.buttons.items():
+            allowed = not alternate or action in DIRECTIONS
+            button.state(["!disabled" if self.ready and not self.guided and allowed else "disabled"])
+            clear.state(["!disabled" if allowed and not self.guided else "disabled"])
+
+    def clear_binding(self, action):
+        mappings = self.alternate_mappings if self.slot.get() == "Alternate" else self.mappings
+        if action in mappings:
+            mappings[action].set("")
+
+    def arm(self, action, wizard=False, *, alternate=False):
         if not wizard:
             self.steps.clear()
             self.next_prompt = None
-        self.pending = uuid.uuid4().hex, action
+        self.pending = uuid.uuid4().hex, action, alternate
         self.armed = False
-        self.prompt.set(f"Press {action}")
+        self.prompt.set(f"Press {action}" + (" (alternate)" if alternate else ""))
         if wizard:
-            total = len(guided_actions(self.capture_layout.get() == "Solo"))
-            self.progress.set(f"Input {total - len(self.steps)} of {total}  |  F8 to skip")
+            self.progress.set(f"Input {self.total_steps - len(self.steps)} of {self.total_steps}  |  F8 to skip")
             self.skip.state(["!disabled"])
         else:
             self.progress.set("Press the key, move the stick, or step on the pad.")
-        self.status.set("")
+        self.status.set("" if self.devices else "MAME sees no joystick. Reconnect it and restart capture.")
         self.capture_panel.focus_set()
         self.window.update_idletasks()
 
@@ -145,6 +190,16 @@ class ControllerEditor:
         if self.pending and self.guided:
             self.accept(self.pending[0], "SKIP")
             return "break"
+
+    def capture_key(self, event):
+        # The dialog also sees normal key events if DirectInput misses a keyboard.
+        if self.pending and self.armed and window_is_focused(self.window):
+            token = keyboard_token(event.keysym)
+            if token:
+                if token == "KEYCODE_F8" and self.guided:
+                    return self.skip_input(event)
+                self.accept(self.pending[0], token)
+                return "break"
 
     def stop_input(self):
         self.close_capture()
@@ -155,7 +210,7 @@ class ControllerEditor:
     def accept(self, request, token):
         if not self.pending or request != self.pending[0]:
             return
-        _, action = self.pending
+        _, action, alternate = self.pending
         self.pending = None
         self.armed = False
         self.skip.state(["disabled"])
@@ -169,7 +224,7 @@ class ControllerEditor:
         except ValueError as error:
             self.status.set(str(error))
             if self.guided:
-                self.steps.insert(0, action)
+                self.steps.insert(0, (action, alternate))
                 self.next_prompt = time.monotonic() + 1.1
             return
         if device:
@@ -177,8 +232,9 @@ class ControllerEditor:
             self.device_name.set(name)
             if not self.name.get().strip():
                 self.name.set(name)
-        self.mappings[action].set(value)
-        self.advance(f"{action} captured")
+        mappings = self.alternate_mappings if alternate else self.mappings
+        mappings[action].set(value)
+        self.advance(f"{action} {'alternate ' if alternate else ''}captured")
 
     def advance(self, message):
         self.prompt.set(message)
@@ -197,6 +253,7 @@ class ControllerEditor:
         self.job = None
         focused = window_is_focused(self.window)
         try:
+            # The hidden input helper may listen only while this dialog owns the foreground.
             self.capture.set_focus(focused and bool(self.pending) and self.armed)
         except OSError as error:
             self.stop_input()
@@ -211,13 +268,12 @@ class ControllerEditor:
                 self.devices[values[0]] = tuple(values[1:])
             elif kind == "ready":
                 self.ready = True
+                self.refresh_buttons()
                 if self.guided:
                     self.start_wizard()
                 else:
                     self.prompt.set("Choose an input")
                     self.progress.set("Click Capture beside the binding you want to change.")
-                    for button in self.buttons:
-                        button.state(["!disabled"])
                     names = ", ".join(name for _, name in self.devices.values())
                     self.status.set(f"Detected: {names}. Choose Capture beside an input." if names else
                                     "MAME sees no joystick. Keyboard input is available.")
@@ -236,7 +292,7 @@ class ControllerEditor:
         now = time.monotonic()
         if self.next_prompt is not None and now >= self.next_prompt:
             self.next_prompt = None
-            self.arm(self.steps.pop(0), wizard=True)
+            self.arm_next()
         if focused and self.pending and not self.armed:
             try:
                 self.capture.arm(self.pending[0], allow_skip=self.guided)
@@ -256,7 +312,8 @@ class ControllerEditor:
     def save(self):
         name = self.name.get().strip()
         bindings = {key: value.get() for key, value in self.mappings.items() if value.get()}
-        if not name or not bindings:
+        alternates = {key: value.get() for key, value in self.alternate_mappings.items() if value.get()}
+        if not name or not (bindings or alternates):
             self.status.set("Enter a name and capture at least one input.")
             return
         profiles = self.app.config["shared_controllers"]
@@ -264,10 +321,10 @@ class ControllerEditor:
         if any(p["name"].casefold() == name.casefold() and p["id"] != identifier for p in profiles):
             self.status.set("A captured profile already uses that name.")
             return
-        if not any(value.startswith("JOY:") for value in bindings.values()):
+        if not any(value.startswith("JOY:") for value in (*bindings.values(), *alternates.values())):
             self.device_id = ""
             self.device_name.set("Keyboard")
-        profile = dict(id=identifier, name=name, player=int(self.player.get()), bindings=bindings,
+        profile = dict(id=identifier, name=name, player=int(self.player.get()), bindings=bindings, alternates=alternates,
                        device=self.device_id, device_name=self.device_name.get())
         self.app.store_shared_controller(profile)
         self.close()
@@ -282,13 +339,12 @@ class ControllerEditor:
         self.ready = False
         self.pending = None
         self.armed = False
-        for button in self.buttons:
-            button.state(["disabled"])
         self.open_button.state(["!disabled"])
         self.wizard.state(["!disabled"])
         self.skip.state(["disabled"])
         self.stop.state(["disabled"])
         self.guided = False
+        self.refresh_buttons()
         self.steps.clear()
         self.next_prompt = None
 

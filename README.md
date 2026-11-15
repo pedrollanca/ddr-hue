@@ -52,6 +52,8 @@ Use named signals such as **Marquee left** and **Woofer neon** across games. DDR
 
 With the Hue area selected and assignments saved, click **Test Hue lights** at the top of the window. It runs the same cabinet pattern once using your real assignments and colors, including any extra outputs you assigned. At the end it briefly lights each assigned Hue channel by itself in dim warm white so you can identify the physical fixture even if its mapped signal stayed dark. The test starts and ends with an all-off step, then releases the Entertainment area so the bridge can restore its normal lighting state. Click **Stop Hue test** at any time to exit early.
 
+Click **Manual Hue test** on the **Cabinet** page to control the test yourself. Click any lamp in the diagram to toggle that MAME signal through your saved mappings. For a wiring check, click an assigned light in **Direct channel check** to override that light with dim warm white. Click it again to return it to the mapping. **All off** clears the test signals and direct checks. **Stop manual test** releases the Hue area.
+
 ## Settings and migration
 
 Preferences are saved in **%LOCALAPPDATA%\DDR-Hue\settings.json**, including the MAME path, last game, network host, overlay, area, light assignments and discovered outputs. Hue pairing is stored separately in **pairing.json** in the same folder. Keep pairing.json private because it contains bridge credentials. Both files are ignored by Git.

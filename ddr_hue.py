@@ -16,7 +16,7 @@ from controller_editor import ControllerEditor
 from cabinet_view import Cabinet, LAYOUTS, cabinet_layout
 import hue
 import ui_theme
-from lighting_demo import Demo, colors_for_step
+from lighting_demo import Demo, ManualTest, colors_for_step
 import mame
 from settings import (DEFAULTS, MODES, DATA_DIR, PAIRING_FILE, SETTINGS_FILE,
                       light_rgb, load, new_light, save, validate_light)
@@ -183,19 +183,41 @@ class App:
         picker.bind("<<ComboboxSelected>>", self.save_cabinet_layout)
         self.layout_status = tk.StringVar()
         ttk.Label(toolbar, textvariable=self.layout_status, style="Muted.TLabel").pack(side="left", padx=12)
-        self.cabinet = Cabinet(preview)
+        self.manual_label = tk.StringVar(value="Manual Hue test")
+        ttk.Button(toolbar, textvariable=self.manual_label, command=self.toggle_manual_test).pack(side="right")
+        self.cabinet = Cabinet(preview, on_lamp=self.toggle_test_lamp)
         self.cabinet.pack(side="left", fill="both", expand=True)
         raw = ttk.Frame(preview, padding=(10, 0, 0, 0))
         raw.pack(side="right", fill="both", expand=True)
-        self.outputs = ttk.Treeview(raw, columns=("value",), height=18)
+        outputs_panel = ttk.Frame(raw)
+        outputs_panel.pack(fill="both", expand=True)
+        self.outputs = ttk.Treeview(outputs_panel, columns=("value",), height=12)
         self.outputs.heading("#0", text="MAME output")
         self.outputs.heading("value", text="Value")
         self.outputs.column("#0", width=205)
         self.outputs.column("value", width=55, stretch=False)
-        scroll = ttk.Scrollbar(raw, orient="vertical", command=self.outputs.yview)
+        scroll = ttk.Scrollbar(outputs_panel, orient="vertical", command=self.outputs.yview)
         self.outputs.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.outputs.pack(fill="both", expand=True)
+        self.channel_test = ttk.Frame(raw, padding=(0, 8, 0, 0))
+        channel_header = ttk.Frame(self.channel_test)
+        channel_header.pack(fill="x", pady=(0, 6))
+        ttk.Label(channel_header, text="Direct channel check", style="Heading.TLabel").pack(side="left")
+        ttk.Button(channel_header, text="All off", command=self.clear_manual_lights).pack(side="right")
+        channel_body = ttk.Frame(self.channel_test)
+        channel_body.pack(fill="x")
+        self.test_channels = ttk.Treeview(channel_body, columns=("mode",), height=3, selectmode="browse")
+        self.test_channels.heading("#0", text="Click a light to toggle")
+        self.test_channels.heading("mode", text="Dim check")
+        self.test_channels.column("#0", width=170)
+        self.test_channels.column("mode", width=78, stretch=False)
+        channel_scroll = ttk.Scrollbar(channel_body, orient="vertical", command=self.test_channels.yview)
+        self.test_channels.configure(yscrollcommand=channel_scroll.set)
+        channel_scroll.pack(side="right", fill="y")
+        self.test_channels.pack(fill="both", expand=True)
+        self.test_channels.bind("<ButtonRelease-1>", self.toggle_test_channel)
+        self.test_channels.bind("<space>", self.toggle_test_channel)
 
         bar = ttk.Frame(lights)
         bar.pack(fill="x", pady=(0, 8))
@@ -648,13 +670,13 @@ class App:
             del self.config["lights"][index]
             self.persist()
 
-    def start_hue(self, *, test=False):
+    def start_hue(self, *, test=False, manual=False):
         if self.stream or self.pending:
-            if test:
+            if test or manual:
                 self.fail("Stop the current Hue stream or wait for the current request before testing.")
             return
         if self.demo:
-            if not test:
+            if not (test or manual):
                 self.fail("Stop Demo before starting the MAME lighting stream.")
                 return
             self.clear_demo()
@@ -672,7 +694,14 @@ class App:
 
         def streaming(stream):
             self.stream = stream
-            if test:
+            if manual:
+                self.cabinet.set_layout(self.effective_layout())
+                self.demo = ManualTest(self.cabinet.lamps, self.config["lights"])
+                self.manual_label.set("Stop manual test")
+                self.cabinet.canvas.configure(cursor="hand2")
+                self.channel_test.pack(fill="x")
+                self.hue_status.set("Hue: manual test connected")
+            elif test:
                 self.demo = Demo(self.config["lights"], time.monotonic(), physical=True,
                                  solo=self.effective_layout() == "Solo")
                 self.test_label.set("Stop Hue test")
@@ -692,12 +721,46 @@ class App:
                 self.hue_status.set("Hue: stopping")
 
     def toggle_hue_test(self):
-        if self.demo and self.demo.physical:
+        if isinstance(self.demo, Demo) and self.demo.physical:
             self.stop_hue(reason="test stopped")
         else:
             self.start_hue(test=True)
 
+    def toggle_manual_test(self):
+        if isinstance(self.demo, ManualTest):
+            self.stop_hue(reason="manual test stopped")
+        else:
+            self.start_hue(manual=True)
+
+    def toggle_test_lamp(self, name):
+        if isinstance(self.demo, ManualTest):
+            self.demo.toggle_lamp(name)
+            self.next_preview = 0.0
+
+    def toggle_test_channel(self, event):
+        if not isinstance(self.demo, ManualTest):
+            return
+        if event.keysym == "space":
+            items = self.test_channels.selection()
+            target = items[0] if items else ""
+        else:
+            target = self.test_channels.identify_row(event.y)
+        if target:
+            self.demo.toggle_channel(target)
+            self.next_preview = 0.0
+        if event.keysym == "space":
+            return "break"
+
+    def clear_manual_lights(self):
+        if isinstance(self.demo, ManualTest):
+            self.demo.clear()
+            self.next_preview = 0.0
+
     def clear_demo(self):
+        if isinstance(self.demo, ManualTest):
+            self.manual_label.set("Manual Hue test")
+            self.cabinet.canvas.configure(cursor="")
+            self.channel_test.pack_forget()
         self.demo = None
         self.demo_label.set("Demo")
         self.test_label.set("Test Hue lights")
@@ -762,9 +825,17 @@ class App:
 
     def update_preview(self, colors):
         layout = self.effective_layout()
+        layout_changed = layout != self.cabinet.layout
         self.cabinet.set_layout(layout)
         self.layout_status.set("Single stage / six panels" if layout == "Solo" else "Two stages / four panels each")
         self.cabinet.update_signals(self.live)
+        if isinstance(self.demo, ManualTest):
+            if layout_changed:
+                self.demo.set_lamps(self.cabinet.lamps)
+            sync_rows(self.test_channels, [
+                (light["target"], light["name"], ("On" if light["target"] in self.demo.direct else "Off",))
+                for light in self.config["lights"]
+            ])
         sync_rows(self.outputs, [(name, name, (value,)) for name, value in sorted(self.live.items())])
         rows = []
         for index, light in enumerate(self.config["lights"]):
@@ -788,10 +859,15 @@ class App:
                     self.hue_status.set("Hue / MAME request failed")
                     self.fail(error)
             now = time.monotonic()
-            self.live, step = self.demo_frame(now) if self.demo else (self.current_outputs(), None)
             lights = self.config["lights"]
-            colors = (colors_for_step(lights, step, self.live) if step else
-                      {light["target"]: light_rgb(light, self.live) for light in lights})
+            if isinstance(self.demo, ManualTest):
+                self.live = self.demo.values()
+                colors = self.demo.colors(lights, self.live)
+                self.mame_status.set("Manual test | click a cabinet lamp or an assigned Hue channel")
+            else:
+                self.live, step = self.demo_frame(now) if self.demo else (self.current_outputs(), None)
+                colors = (colors_for_step(lights, step, self.live) if step else
+                          {light["target"]: light_rgb(light, self.live) for light in lights})
             if self.stream:
                 if self.stream.connected:
                     self.stream.send(colors)

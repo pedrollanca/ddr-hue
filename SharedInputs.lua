@@ -28,16 +28,18 @@ local function action(field, token)
     local player, kind = token:match("^P([12])_(.+)$")
     if not player then return end
     player = tonumber(player)
-    local directions = {JOYSTICK_UP="Up", JOYSTICK_DOWN="Down",
-                        JOYSTICK_LEFT="Left", JOYSTICK_RIGHT="Right"}
-    if directions[kind] then return player, directions[kind] end
-    -- Solo 2000 encodes the extra directions as buttons 3 and 4. Use the
-    -- field name so those numbers never bind unrelated buttons in other mixes.
+    -- Named fields cover Solo and other drivers with explicit cabinet labels.
     local name = field.name:lower()
     if name:find("up%-left") then return player, "Up-left" end
     if name:find("up%-right") then return player, "Up-right" end
-    if kind == "BUTTON1" then return player, "Select left" end
-    if kind == "BUTTON2" then return player, "Select right" end
+    if name:match("select l") or name:match("menu left") then return player, "Select left" end
+    if name:match("select r") or name:match("menu right") then return player, "Select right" end
+    local directions = {JOYSTICK_UP="Up", JOYSTICK_DOWN="Down",
+                        JOYSTICK_LEFT="Left", JOYSTICK_RIGHT="Right"}
+    if directions[kind] then return player, directions[kind] end
+    -- Standard System 573 DDR cabinet menu switches use JAMMA buttons 2 and 3.
+    if kind == "BUTTON2" then return player, "Select left" end
+    if kind == "BUTTON3" then return player, "Select right" end
 end
 
 local count = 0

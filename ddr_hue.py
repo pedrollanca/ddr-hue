@@ -11,6 +11,7 @@ from pathlib import Path
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
 import hue
+from lighting_demo import Demo, colors_for_step
 import mame
 from settings import (DEFAULTS, MODES, DATA_DIR, PAIRING_FILE, SETTINGS_FILE,
                       light_rgb, load, new_light, save, validate_light)
@@ -139,7 +140,7 @@ class App:
         self.stream = None
         self.areas = []
         self.live = {}
-        self.demo = False
+        self.demo = None
         self.game_id = ""
         self.catalog = {}
         self.catalog_exe = ""
@@ -161,11 +162,14 @@ class App:
         controls = ttk.Frame(self.root, padding=12)
         controls.pack(fill="x")
         self.game = tk.StringVar()
-        self.games = ttk.Combobox(controls, textvariable=self.game, state="readonly", width=66)
+        self.games = ttk.Combobox(controls, textvariable=self.game, state="readonly", width=46)
         self.games.pack(side="left", fill="x", expand=True, padx=(0, 8))
         ttk.Button(controls, text="Scan games", command=self.scan).pack(side="left")
         ttk.Button(controls, text="Launch MAME", command=self.launch).pack(side="left", padx=8)
-        ttk.Button(controls, text="Demo", command=self.toggle_demo).pack(side="left")
+        self.demo_label = tk.StringVar(value="Demo")
+        self.test_label = tk.StringVar(value="Test Hue lights")
+        ttk.Button(controls, textvariable=self.demo_label, command=self.toggle_demo).pack(side="left")
+        ttk.Button(controls, textvariable=self.test_label, command=self.toggle_hue_test).pack(side="left", padx=(8, 0))
         self.mame_status = tk.StringVar(value="MAME: choose an executable in Setup")
         self.hue_status = tk.StringVar(value="Hue: stopped")
         for status in (self.mame_status, self.hue_status):
@@ -232,7 +236,7 @@ class App:
         messagebox.showerror("DDR Hue", str(error), parent=self.root)
 
     def submit(self, task, done):
-        if self.pending or self.closing:
+        if self.pending or self.closing or (self.demo and self.demo.physical):
             return False
         self.pending = self.worker.submit(task), done
         return True
@@ -284,6 +288,9 @@ class App:
         self.submit(lambda: mame.catalog(exe), show_games)
 
     def launch(self):
+        if self.demo and self.demo.physical:
+            self.fail("Stop the Hue test before launching MAME.")
+            return
         selected = self.catalog.get(self.game.get())
         if not selected or self.catalog_exe != self.config["mame"]:
             self.fail("Scan games and choose a DDR version first.")
@@ -293,7 +300,7 @@ class App:
         except (OSError, ValueError, RuntimeError) as error:
             self.fail(error)
             return
-        self.demo = False
+        self.clear_demo()
         self.game_id = self.config["game"] = selected
         self.error_reported = False
         self.persist()
@@ -486,9 +493,16 @@ class App:
             del self.config["lights"][index]
             self.persist()
 
-    def start_hue(self):
-        if self.stream or self.demo or self.pending:
+    def start_hue(self, *, test=False):
+        if self.stream or self.pending:
+            if test:
+                self.fail("Stop the current Hue stream or wait for the current request before testing.")
             return
+        if self.demo:
+            if not test:
+                self.fail("Stop Demo before starting the MAME lighting stream.")
+                return
+            self.clear_demo()
         try:
             bridge = self.bridge()
             if not self.config["area"]:
@@ -503,16 +517,34 @@ class App:
 
         def streaming(stream):
             self.stream = stream
-            self.hue_status.set("Hue: Entertainment stream connected")
+            if test:
+                self.demo = Demo(self.config["lights"], time.monotonic(), physical=True)
+                self.test_label.set("Stop Hue test")
+                self.hue_status.set("Hue: live lighting test")
+            else:
+                self.hue_status.set("Hue: Entertainment stream connected")
 
         if self.submit(lambda: hue.Stream(bridge, area, targets), streaming):
             self.hue_status.set("Hue: opening Entertainment stream")
 
-    def stop_hue(self):
+    def stop_hue(self, *, reason="stopped"):
         if self.stream and not self.pending:
             stream, self.stream = self.stream, None
-            if self.submit(stream.stop, lambda _: self.hue_status.set("Hue: stopped")):
+            if self.demo and self.demo.physical:
+                self.clear_demo()
+            if self.submit(stream.stop, lambda _: self.hue_status.set(f"Hue: {reason}")):
                 self.hue_status.set("Hue: stopping")
+
+    def toggle_hue_test(self):
+        if self.demo and self.demo.physical:
+            self.stop_hue(reason="test stopped")
+        else:
+            self.start_hue(test=True)
+
+    def clear_demo(self):
+        self.demo = None
+        self.demo_label.set("Demo")
+        self.test_label.set("Test Hue lights")
 
     def check_lights(self):
         try:
@@ -531,15 +563,24 @@ class App:
     def toggle_demo(self):
         if self.stream or self.pending:
             return
-        self.demo = not self.demo
+        if self.demo:
+            self.clear_demo()
+        else:
+            self.demo = Demo(self.config["lights"], time.monotonic())
+            self.demo_label.set("Stop Demo")
+
+    def demo_frame(self, now):
+        frame = self.demo.frame(now)
+        if frame is None:
+            self.stop_hue(reason="test complete, Entertainment area released")
+            return {}, None
+        number, step, values = frame
+        mode = "Hue test" if self.demo.physical else "Demo"
+        self.mame_status.set(f"{mode} {number}/{len(self.demo.steps)} | {step.label}")
+        return values, step
 
     def current_outputs(self):
         now = time.monotonic()
-        if self.demo:
-            step = int(now * 2)
-            self.mame_status.set("MAME: demo preview")
-            return {aliases[0][0]: int((step + i) % 5 < 2)
-                    for i, aliases in enumerate(mame.SIGNALS.values())}
         process = self.session.process
         if process and process.poll() is None:
             if now - self.session.last_frame < 1:
@@ -584,14 +625,16 @@ class App:
                 except Exception as error:
                     self.hue_status.set("Hue / MAME request failed")
                     self.fail(error)
-            self.live = self.current_outputs()
-            colors = {light["target"]: light_rgb(light, self.live) for light in self.config["lights"]}
+            now = time.monotonic()
+            self.live, step = self.demo_frame(now) if self.demo else (self.current_outputs(), None)
+            lights = self.config["lights"]
+            colors = (colors_for_step(lights, step, self.live) if step else
+                      {light["target"]: light_rgb(light, self.live) for light in lights})
             if self.stream:
                 if self.stream.connected:
                     self.stream.send(colors)
                 else:
-                    self.stop_hue()
-            now = time.monotonic()
+                    self.stop_hue(reason="stream lost")
             if now >= self.next_preview:
                 self.update_preview(colors)
                 self.next_preview = now + 0.10
@@ -640,8 +683,10 @@ def main():
     app = App(root, smoke=args.smoke_test)
     if args.smoke_test:
         try:
-            app.demo = True
-            samples = app.current_outputs()
+            app.toggle_demo()
+            samples, step = app.demo_frame(app.demo.started + 3.0)
+            assert step.label == "Both marquee lamps"
+            assert samples["halogen 1"] == samples["halogen 2"] == 1
             app.live = samples
             app.update_preview({})
             root.update_idletasks()

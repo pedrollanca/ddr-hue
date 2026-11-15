@@ -21,7 +21,7 @@ py -3 -m venv .venv
 
 Double-click **Start DDR Hue.cmd**. In **Setup**, browse to **mame.exe**. The app scans MAME's configured ROM folders for directories, ZIPs and 7z files matching its DDR or Dancing Stage catalog. Choose a version at the top and click **Launch MAME**. Use **Scan games** after adding files. MAME checks the ROM and disk dependencies when launching each game.
 
-**Demo** animates the virtual cabinet. The diagram shows top and marquee lights above the monitor, body lights beside it, buttons and woofer below it, and both dance stages at floor level. The list shows raw output names and values, including signals without light assignments. The overlay option uses the existing cabinet artwork installed for the game.
+**Demo** runs a repeating, one-step-per-second cabinet test with the current step shown above the preview. It checks each marquee lamp and then both, each neon lamp and then both, cabinet side lamps, start buttons, and directional panels in order. The diagram shows top and marquee lights above the monitor, body lights beside it, buttons and woofer below it, and both dance stages at floor level. The list shows raw output names and values, including signals without light assignments. The overlay option uses the existing cabinet artwork installed for the game.
 
 For a standalone MAME process, start it with **-output network** and set **MAME network host** to that PC. The default is **127.0.0.1** on TCP 8000. TCP attach can only show signals MAME sends during the connection. On supported MAME builds, the app's own launcher uses a Lua script to discover registered lamps that are currently off.
 
@@ -34,6 +34,10 @@ For a standalone MAME process, start it with **-output network** and set **MAME 
 The first assignment starts with **Marquee** and warm white at off/50%/100%. The second starts with **Blend** and separate woofer and top neon colors. You can change each light's inputs, mode, color, brightness and label. Add a **Single** assignment for a button, dance panel, or other output. Each Hue channel can have one assignment. The area and Bridge determine the available channel count. A multi-zone light may expose several channels.
 
 Use named signals such as **Marquee left** and **Woofer neon** across games. DDR Hue resolves them from the running game's outputs. It recognizes halogen 1 and can fall back to the left cabinet high/low pair on older System 573 games. It recognizes both neon woofer and speaker. Absent signals stay dark. For another signal, run the game once and choose one of its discovered **Raw:** outputs. Raw assignments follow the exact output name.
+
+### Test your physical lights
+
+With the Hue area selected and assignments saved, click **Test Hue lights** at the top of the window. It runs the same cabinet pattern once using your real assignments and colors, including any extra outputs you assigned. At the end it briefly lights each assigned Hue channel by itself in dim warm white so you can identify the physical fixture even if its mapped signal stayed dark. The test starts and ends with an all-off step, then releases the Entertainment area so the bridge can restore its normal lighting state. Click **Stop Hue test** at any time to exit early.
 
 ## Settings and migration
 

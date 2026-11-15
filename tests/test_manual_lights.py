@@ -1,9 +1,9 @@
 import unittest
 from unittest.mock import Mock
 
-from ddr_hue import App
-from lighting_demo import BLACK, CHASE_COLOR, ManualTest
-from settings import new_light
+from ddr_hue.ui.app import App
+from ddr_hue.lighting_demo import BLACK, CHASE_COLOR, ManualTest
+from ddr_hue.settings import new_light
 
 
 class ManualTestCases(unittest.TestCase):

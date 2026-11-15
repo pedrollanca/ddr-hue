@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-SNAPSHOT = Path(__file__).with_name("Snapshot.lua")
+SNAPSHOT = Path(__file__).with_name("assets") / "Snapshot.lua"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SET_NAME = re.compile(r"[a-zA-Z0-9_]+")
 TITLE = re.compile(r'(\w+)\s+"((?:Dance Dance Revolution|Dancing Stage|DDRMAX)[^"]*)"')
@@ -86,7 +86,7 @@ def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = 
     exe = Path(executable).resolve(strict=True)
     args = [str(exe), game, "-output", "network", "-autoboot_script", str(SNAPSHOT)]
     if profile is not None:
-        from controller_profiles import seed_profile
+        from ddr_hue.mame.controller_profiles import seed_profile
 
         if not (profile / "default.cfg").exists() or not (profile / f"{game}.cfg").exists():
             seed_profile(profile, config_directory(exe, game), game)
@@ -99,8 +99,8 @@ def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = 
         if shared_profiles:
             if profile is not None:
                 raise ValueError("Choose a shared controller or a legacy MAME profile.")
-            from controller_profiles import seed_profile
-            from shared_controls import SHARED, write_profiles
+            from ddr_hue.mame.controller_profiles import seed_profile
+            from ddr_hue.mame.shared_controls import SHARED, write_profiles
 
             folder = tempfile.TemporaryDirectory(prefix="ddr-hue-inputs-")
             temporary_cfg = Path(folder.name) / "cfg"

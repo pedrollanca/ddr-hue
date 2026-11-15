@@ -2,9 +2,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from ddr_hue import App
-from lighting_demo import BLACK, CHASE_COLOR, Demo, STEP_SECONDS, colors_for_step
-from settings import new_light
+from ddr_hue.ui.app import App
+from ddr_hue.lighting_demo import BLACK, CHASE_COLOR, Demo, STEP_SECONDS, colors_for_step
+from ddr_hue.settings import new_light
 
 
 class LightingDemoTests(unittest.TestCase):
@@ -54,10 +54,10 @@ class LightingDemoTests(unittest.TestCase):
         app.worker = Mock()
         app.current_outputs = Mock(side_effect=AssertionError("Live MAME should be ignored"))
         app.next_preview = float("inf")
-        with patch("ddr_hue.time", SimpleNamespace(monotonic=lambda: 3.1)):
+        with patch("ddr_hue.ui.app.time", SimpleNamespace(monotonic=lambda: 3.1)):
             app.tick()
         self.assertEqual(stream.send.call_args.args[0]["marquee"], (255, 200, 148))
-        with patch("ddr_hue.time", SimpleNamespace(monotonic=lambda: 100.0)):
+        with patch("ddr_hue.ui.app.time", SimpleNamespace(monotonic=lambda: 100.0)):
             app.tick()
         stream.send.assert_called_once()
         self.assertIsNone(app.stream)

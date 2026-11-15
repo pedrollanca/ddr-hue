@@ -1,22 +1,9 @@
 """Selectable four-panel and six-panel cabinet preview."""
-import re
 import tkinter as tk
 from tkinter import ttk
 
-import mame
-from ui_theme import ACCENT, BG, BORDER, HIGHLIGHT, MUTED, PANEL, TEXT
-
-LAYOUTS = ("Auto", "Standard", "Solo")
-SOLO_DIRECTIONS = ("up", "up-right", "right", "down", "left", "up-left")
-STANDARD_DIRECTIONS = ("up", "right", "down", "left")
-
-
-def cabinet_layout(preference, game="", title=""):
-    if preference in ("Standard", "Solo"):
-        return preference
-    solo_title = re.search(r"\bsolo\b", title, re.IGNORECASE)
-    return "Solo" if solo_title or game.startswith(("ddrs2k", "ddrsbm")) else "Standard"
-
+from ddr_hue.mame import core as mame
+from ddr_hue.ui.theme import ACCENT, BG, BORDER, HIGHLIGHT, MUTED, PANEL, TEXT
 
 class Cabinet(ttk.Frame):
     def __init__(self, parent, on_lamp=None):

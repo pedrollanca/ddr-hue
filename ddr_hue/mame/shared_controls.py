@@ -16,8 +16,8 @@ def guided_actions(solo=False):
 
 JOY_TOKEN = re.compile(r"JOYCODE_(\d+)_([A-Z0-9_]+)")
 KEY_TOKEN = re.compile(r"KEYCODE_[A-Z0-9_]+")
-CAPTURE = Path(__file__).with_name("CaptureInputs.lua")
-SHARED = Path(__file__).with_name("SharedInputs.lua")
+CAPTURE = Path(__file__).with_name("assets") / "CaptureInputs.lua"
+SHARED = Path(__file__).with_name("assets") / "SharedInputs.lua"
 
 
 def normalized_binding(token, devices):
@@ -83,7 +83,7 @@ def capture_command(exe, directory, usage, config):
 
 class Capture:
     def __init__(self, executable, game=""):
-        import mame
+        from ddr_hue.mame import core as mame
 
         if game and not mame.SET_NAME.fullmatch(game):
             raise ValueError("Invalid MAME game name.")

@@ -2,11 +2,11 @@ import json
 import unittest
 from unittest.mock import Mock
 
-import hue
-from cabinet_view import cabinet_layout
-from controller_editor import ControllerEditor
-from lighting_demo import Demo
-from shared_controls import guided_actions
+from ddr_hue import hue
+from ddr_hue.mame.cabinets import cabinet_layout
+from ddr_hue.ui.controller_editor import ControllerEditor
+from ddr_hue.lighting_demo import Demo
+from ddr_hue.mame.shared_controls import guided_actions
 
 
 class PersistentSetupTests(unittest.TestCase):

@@ -3,9 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-import mame
-from ddr_hue import App
-from shared_controls import capture_command, lua_string, normalized_binding, write_profiles
+from ddr_hue.mame import core as mame
+from ddr_hue.ui.app import App
+from ddr_hue.mame.shared_controls import capture_command, lua_string, normalized_binding, write_profiles
 
 
 class SharedControlsTests(unittest.TestCase):
@@ -65,8 +65,8 @@ class SharedControlsTests(unittest.TestCase):
             original.mkdir()
             (original / "ddrs2k.cfg").write_text("original", encoding="utf-8")
             profile = self.profile()
-            with patch("mame.config_directory", return_value=original):
-                with patch("mame.subprocess.Popen", return_value=Mock()) as spawn:
+            with patch("ddr_hue.mame.core.config_directory", return_value=original):
+                with patch("ddr_hue.mame.core.subprocess.Popen", return_value=Mock()) as spawn:
                     process = mame.launch(str(exe), "ddrs2k", False, shared_profiles=[profile])
             try:
                 args = spawn.call_args.args[0]

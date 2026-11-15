@@ -1,9 +1,9 @@
 """Deterministic cabinet and Hue channel diagnostics."""
 from dataclasses import dataclass
 
-from cabinet_view import SOLO_DIRECTIONS, STANDARD_DIRECTIONS
-from mame import SIGNALS
-from settings import light_rgb
+from ddr_hue.mame.cabinets import SOLO_DIRECTIONS, STANDARD_DIRECTIONS
+from ddr_hue.mame.core import SIGNALS
+from ddr_hue.settings import light_rgb
 
 STEP_SECONDS = 1.0
 CHASE_COLOR = (64, 50, 37)

@@ -3,8 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-import mame
-from controller_profiles import create_profile, profile_directory, seed_profile
+from ddr_hue.mame import core as mame
+from ddr_hue.mame.controller_profiles import create_profile, profile_directory, seed_profile
 
 
 class ControllerProfileTests(unittest.TestCase):
@@ -41,8 +41,8 @@ class ControllerProfileTests(unittest.TestCase):
             original.mkdir()
             (original / "default.cfg").touch()
             profile = root / "USB pad"
-            with patch("mame.query", return_value='cfg_directory   "game cfg"\n') as query:
-                with patch("mame.subprocess.Popen") as spawn:
+            with patch("ddr_hue.mame.core.query", return_value='cfg_directory   "game cfg"\n') as query:
+                with patch("ddr_hue.mame.core.subprocess.Popen") as spawn:
                     mame.launch(str(exe), "ddr3mk", False, profile=profile)
                     args, = spawn.call_args.args
                     self.assertEqual(args[-3:], ["-cfg_directory", str(profile), "-joystick"])

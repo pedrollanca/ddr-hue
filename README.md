@@ -62,11 +62,16 @@ To switch PCs, copy settings.json to keep your assignments, then update the MAME
 
 ## Development
 
+- [ddr_hue/ui](ddr_hue/ui) contains the Tk windows, theme, cabinet preview, and controller editor.
+- [ddr_hue/mame](ddr_hue/mame) contains game discovery, MAME launching, and controller setup. Its [assets](ddr_hue/mame/assets) folder contains Lua scripts and the MAME cabinet layout.
+- [ddr_hue](ddr_hue) contains Hue transport, settings, and light test behavior.
+- [tests](tests) contains the hardware-free checks.
+
 Run the hardware-free checks from the repository folder:
 
 ~~~bat
 .venv\Scripts\python.exe -m unittest discover -v
-.venv\Scripts\python.exe ddr_hue.py --smoke-test
+.venv\Scripts\python.exe -m ddr_hue --smoke-test
 ~~~
 
 See [AGENTS.md](AGENTS.md) for file responsibilities and development workflow. The repository contains no MAME executable, ROMs, disk images or credentials. A distribution license has not been selected.

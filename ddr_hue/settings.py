@@ -68,7 +68,7 @@ def rgb(color: str, level: int) -> tuple[int, int, int]:
 
 
 def light_rgb(light, values):
-    from mame import signal
+    from ddr_hue.mame.core import signal
 
     first = signal(light["first"], values)
     second = signal(light["second"], values)

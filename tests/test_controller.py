@@ -3,9 +3,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import hue
-import mame
-from settings import light_rgb, load, new_light, save
+from ddr_hue import hue
+from ddr_hue.mame import core as mame
+from ddr_hue.settings import light_rgb, load, new_light, save
 
 
 class ControllerTests(unittest.TestCase):
@@ -56,7 +56,7 @@ class ControllerTests(unittest.TestCase):
             exe = Path(tmp) / "arcade" / "mame.exe"
             exe.parent.mkdir()
             exe.touch()
-            with patch("mame.subprocess.Popen") as spawn:
+            with patch("ddr_hue.mame.core.subprocess.Popen") as spawn:
                 mame.launch(str(exe), "ddr3mk", True)
             args, = spawn.call_args.args
             self.assertEqual(args[:4], [str(exe.resolve()), "ddr3mk", "-output", "network"])

@@ -86,9 +86,10 @@ def capture_command(exe, directory, usage, config, *, attached_window=None):
         background = "-global_inputs"
     else:
         raise ValueError("This MAME build has no Windows background input option.")
+    # Hidden fullscreen windows can still confine the mouse to the attached frame.
     args = [
-        str(exe), "-noreadconfig", "-video", "none", "-sound", "none", background,
-        "-joystick", "-noplugins", "-noconsole", "-output", "none", "-ui", "simple",
+        str(exe), "-noreadconfig", "-video", "none", "-window", "-sound", "none", background,
+        "-joystick", "-nomouse", "-nolightgun", "-noplugins", "-noconsole", "-output", "none", "-ui", "simple",
         "-nowriteconfig", "-noautosave", "-pluginspath", str(directory),
         "-rompath", str(directory / "roms"), "-cfg_directory", str(directory / "cfg"),
         "-nvram_directory", str(directory / "nvram"), "-inipath", str(directory),

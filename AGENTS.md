@@ -7,6 +7,7 @@ DDR Hue is a Python/Tk Windows companion for MAME DDR and Dancing Stage. It prev
 - Start DDR Hue.cmd launches ddr_hue.py using the local virtual environment if present. ddr_hue.py owns the game picker, cabinet view, Hue setup, per-channel light assignments and I/O lifecycle.
 - mame.py scans configured ROM directories, matches sets against MAME's catalog, launches a game, and parses MAME output. Snapshot.lua discovers registered names in legacy MAME, including zero-valued lamps. Preserve TCP attach for separately launched MAME.
 - Match portable assignments by their cabinet role using the outputs actually present. Prefer explicit halogen and neon signals, with older System 573 fallbacks. Keep unknown outputs visible and selectable by exact name.
+- controller_profiles.py creates isolated MAME config folders for controller setups. Keep MAME defaults available and let MAME capture device inputs using its native mapping menu.
 - settings.py saves preferences and renders per-light RGB. Preserve the off/50%/100% marquee defaults and configurable neon modes. hue.py resolves channel membership at stream start, pins local bridge HTTPS, and uses the Hue Entertainment Python dependency for DTLS.
 - The diagram is a cabinet front elevation with dance stages below it. Maintain meaningful positions and distinguish absent, zero, and active signals.
 

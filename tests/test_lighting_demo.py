@@ -2,9 +2,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from ddr_hue.ui.app import App
-from ddr_hue.lighting_demo import BLACK, CHASE_COLOR, Demo, STEP_SECONDS, colors_for_step
+from ddr_hue.lighting_demo import BLACK, CHASE_COLOR, STEP_SECONDS, Demo, colors_for_step
 from ddr_hue.settings import new_light
+from ddr_hue.ui.app import App
 
 
 class LightingDemoTests(unittest.TestCase):

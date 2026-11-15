@@ -5,6 +5,7 @@ from tkinter import ttk
 from ddr_hue.mame import core as mame
 from ddr_hue.ui.theme import ACCENT, BG, BORDER, HIGHLIGHT, MUTED, PANEL, TEXT
 
+
 class Cabinet(ttk.Frame):
     def __init__(self, parent, on_lamp=None):
         super().__init__(parent)

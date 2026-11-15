@@ -11,7 +11,7 @@ for number, device in pairs(input.device_classes.joystick.devices) do
     print("DDR-DEVICE\t" .. number .. "\t" .. hex(device.id) .. "\t" .. hex(device.name))
 end
 
-local active, remaining, frame = "", 0, 0
+local active, remaining, frame, allow_skip = "", 0, 0, false
 emu.register_frame_done(function()
     frame = frame + 1
     if frame == 1 then
@@ -21,13 +21,13 @@ emu.register_frame_done(function()
     if frame % 6 == 0 then
         local command = io.open(directory .. "/request.txt", "r")
         if command then
-            local id, label = command:read("*l", "*l")
+            local id, label, skip = command:read("*l", "*l", "*l")
             command:close()
             os.remove(directory .. "/request.txt")
             if id and label then
-                active, remaining = id, 720
+                active, remaining, allow_skip = id, 960, skip == "1"
                 poller:reset()
-                machine:popmessage("Press " .. label .. " on your controller now")
+                machine:popmessage("Press " .. label .. (allow_skip and "  |  F8 to skip" or ""))
             end
         end
     end
@@ -36,9 +36,10 @@ emu.register_frame_done(function()
     local code = poller:poll()
     local token = code and input:code_to_token(code)
     if token and (token:match("^JOYCODE_") or token:match("^KEYCODE_")) then
-        print("DDR-CAPTURE\t" .. active .. "\t" .. token)
+        local skipped = allow_skip and token == "KEYCODE_F8"
+        print("DDR-CAPTURE\t" .. active .. "\t" .. (skipped and "SKIP" or token))
         io.stdout:flush()
-        machine:popmessage("Captured " .. token .. ". Return to DDR Hue for the next input.")
+        machine:popmessage(skipped and "Skipped" or "Captured " .. token)
         remaining = 0
     end
 end)

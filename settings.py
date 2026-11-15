@@ -11,7 +11,7 @@ DATA_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".config") / "DDR-Hue
 SETTINGS_FILE = DATA_DIR / "settings.json"
 PAIRING_FILE = DATA_DIR / "pairing.json"
 DEFAULTS = dict(mame="", game="", host="127.0.0.1", overlay=False,
-                bridge="", area="", lights=[], known_outputs={}, profiles=[], profile="", shared_controllers=[], shared_profile="")
+                bridge="", area="", area_cache={}, cabinet_layout="Auto", lights=[], known_outputs={}, profiles=[], profile="", shared_controllers=[], shared_profile="")
 MODES = ("Single", "Marquee", "Blend", "First priority", "Second priority", "Shared color")
 
 

@@ -9,7 +9,7 @@ DDR Hue is a Python/Tk Windows companion for MAME DDR and Dancing Stage. It prev
 - Match portable assignments by their cabinet role using the outputs actually present. Prefer explicit halogen and neon signals, with older System 573 fallbacks. Keep unknown outputs visible and selectable by exact name.
 - controller_editor.py guides reusable input capture. CaptureInputs.lua uses MAME's own switch poller to get provider-specific tokens. shared_controls.py stores the stable device ID and normalized input. SharedInputs.lua matches connected devices and applies logical actions to the active title. Run shared profiles with temporary MAME cfg copies, because MAME saves runtime input overrides on exit.
 - settings.py saves preferences and renders per-light RGB. Preserve the off/50%/100% marquee defaults and configurable neon modes. hue.py resolves channel membership at stream start, pins local bridge HTTPS, and uses the Hue Entertainment Python dependency for DTLS.
-- The diagram is a cabinet front elevation with dance stages below it. Maintain meaningful positions and distinguish absent, zero, and active signals.
+- cabinet_view.py draws Standard and Solo layouts and resolves Auto from the active mix. Keep unreported outputs visibly distinct from inactive lamps. ui_theme.py owns the shared dark palette. Persist Hue area metadata per bridge and refresh it in the background.
 
 ## Develop and test
 

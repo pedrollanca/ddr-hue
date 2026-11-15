@@ -27,6 +27,10 @@ for player in (1, 2):
     for direction in ("up", "left", "right", "down"):
         SIGNALS[f"P{player} {direction}"] = ((f"foot {player}p {direction}",),)
 
+# Solo's extra panels are only live if the selected driver exposes their lamp outputs.
+for direction in ("up-left", "up-right"):
+    SIGNALS[f"P1 {direction}"] = ((f"foot 1p {direction}",),)
+
 OUTPUT_RECORD = re.compile(r"(.+?)\s*=\s*(-?\d+)\s*$")
 
 

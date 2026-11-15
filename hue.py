@@ -6,7 +6,7 @@ import http.client
 import ipaddress
 import json
 import ssl
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from uuid import UUID
 
 
@@ -22,6 +22,20 @@ class Area:
     id: str
     name: str
     channels: tuple[Channel, ...]
+
+
+def saved_areas(cache, bridge):
+    if not bridge or cache.get("bridge") != bridge:
+        return []
+    try:
+        return [Area(row["id"], row["name"], tuple(Channel(**ch) for ch in row["channels"]))
+                for row in cache.get("areas", [])]
+    except (TypeError, KeyError):
+        return []
+
+
+def cache_areas(bridge, areas):
+    return {"bridge": bridge, "areas": [asdict(area) for area in areas]}
 
 
 class Bridge:

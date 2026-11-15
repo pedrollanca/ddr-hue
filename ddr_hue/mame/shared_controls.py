@@ -162,6 +162,8 @@ class Capture:
                                          bytes.fromhex(fields[3]).decode("utf-8", "replace")))
                     elif fields == ["DDR-CAPTURE-READY"]:
                         self.events.put(("ready",))
+                    elif len(fields) == 2 and fields[0] == "DDR-CAPTURE-ARMED":
+                        self.events.put(("armed", fields[1]))
                     elif len(fields) == 3 and fields[0] == "DDR-CAPTURE":
                         self.events.put(("capture", fields[1], fields[2]))
                     elif "LUA ERROR" in fields[0]:

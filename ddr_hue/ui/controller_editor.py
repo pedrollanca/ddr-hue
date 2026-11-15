@@ -176,7 +176,7 @@ class ControllerEditor:
             self.next_prompt = None
         self.pending = uuid.uuid4().hex, action, alternate
         self.armed = False
-        self.prompt.set(f"Press {action}" + (" (alternate)" if alternate else ""))
+        self.prompt.set("Release the controls")
         if wizard:
             self.progress.set(f"Input {self.total_steps - len(self.steps)} of {self.total_steps}  |  F8 to skip")
             self.skip.state(["!disabled"])
@@ -284,6 +284,9 @@ class ControllerEditor:
                     self.armed = False
                 if not self.capture:
                     return
+            elif kind == "armed" and focused and self.pending and values[0] == self.pending[0]:
+                _, action, alternate = self.pending
+                self.prompt.set(f"Press {action}" + (" (alternate)" if alternate else ""))
             elif kind in ("closed", "error"):
                 self.close_capture()
                 self.prompt.set("Capture ended")

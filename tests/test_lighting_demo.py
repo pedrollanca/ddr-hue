@@ -48,6 +48,7 @@ class LightingDemoTests(unittest.TestCase):
         app.closing = False
         app.mame_status = Mock()
         app.hue_status = Mock()
+        app.live_hue_label = Mock()
         app.demo_label = Mock()
         app.test_label = Mock()
         app.root = Mock()

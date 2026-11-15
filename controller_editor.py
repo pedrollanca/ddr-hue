@@ -4,7 +4,8 @@ import tkinter as tk
 import uuid
 from tkinter import ttk
 
-from shared_controls import ACTIONS, Capture, normalized_binding
+from shared_controls import ACTIONS, Capture, guided_actions, normalized_binding
+from ui_theme import BG
 
 
 class ControllerEditor:
@@ -12,6 +13,7 @@ class ControllerEditor:
         self.app = app
         self.window = tk.Toplevel(app.root)
         self.window.title("Capture controller mapping")
+        self.window.configure(bg=BG)
         self.window.transient(app.root)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.starting = starting or {}
@@ -23,6 +25,8 @@ class ControllerEditor:
         self.steps = []
         self.next_prompt = None
         self.job = None
+        self.guided = False
+        self.capture_layout = tk.StringVar(value=app.effective_layout())
         frame = ttk.Frame(self.window, padding=16)
         frame.pack(fill="both", expand=True)
         self.name = tk.StringVar(value=self.starting.get("name", ""))
@@ -35,7 +39,7 @@ class ControllerEditor:
         ttk.Combobox(frame, values=("1", "2"), textvariable=self.player,
                      state="readonly", width=6).grid(row=1, column=1, sticky="w")
         ttk.Label(frame, textvariable=self.device_name).grid(row=2, column=0, columnspan=3, sticky="w", pady=8)
-        self.status = tk.StringVar(value="Open capture, then choose an input row. Diagonals are optional for Solo 2000.")
+        self.status = tk.StringVar(value="Start guided capture, then stay in MAME until the prompts finish. F8 skips a binding.")
         ttk.Label(frame, textvariable=self.status, wraplength=485).grid(row=3, column=0, columnspan=4, sticky="w")
         self.mappings = {action: tk.StringVar(value=self.starting.get("bindings", {}).get(action, ""))
                          for action in ACTIONS}
@@ -48,14 +52,19 @@ class ControllerEditor:
             button.grid(row=row, column=2, padx=4, sticky="ew")
             self.buttons.append(button)
             ttk.Button(frame, text="Clear", command=lambda v=variable: v.set("")).grid(row=row, column=3)
-        self.open_button = ttk.Button(frame, text="Open capture window", command=self.open_capture)
-        self.open_button.grid(row=14, column=0, columnspan=2, sticky="w", pady=(12, 0))
-        self.wizard = ttk.Button(frame, text="Capture four arrows", state="disabled", command=self.start_wizard)
-        self.wizard.grid(row=15, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        ttk.Button(frame, text="Save profile", command=self.save).grid(row=14, column=2, columnspan=2,
-                                                                        sticky="e", pady=(12, 0))
+        footer = ttk.Frame(frame)
+        footer.grid(row=14, column=0, columnspan=4, sticky="ew", pady=(12, 0))
+        self.form_layout = ttk.Combobox(footer, values=("Standard", "Solo"), textvariable=self.capture_layout,
+                                        state="readonly", width=10)
+        self.form_layout.pack(side="left", padx=(0, 7))
+        self.wizard = ttk.Button(footer, text="Start guided capture", style="Primary.TButton",
+                                 command=lambda: self.open_capture(guided=True))
+        self.wizard.pack(side="left")
+        self.open_button = ttk.Button(footer, text="Manual capture", command=self.open_capture)
+        self.open_button.pack(side="left", padx=7)
+        ttk.Button(frame, text="Save profile", command=self.save).grid(row=15, column=3, sticky="e", pady=8)
 
-    def open_capture(self):
+    def open_capture(self, guided=False):
         selected = self.app.catalog.get(self.app.game.get())
         process = self.app.session.process
         if process and process.poll() is None:
@@ -69,15 +78,17 @@ class ControllerEditor:
         except (OSError, ValueError) as error:
             self.status.set(str(error))
             return
+        self.guided = guided
         self.capture_started = time.monotonic()
         self.devices.clear()
         self.open_button.state(["disabled"])
+        self.wizard.state(["disabled"])
         self.status.set("Starting MAME's capture window. Accept any ROM warning there if prompted.")
         self.poll()
 
     def start_wizard(self):
-        self.steps = list(ACTIONS[1:4])
-        self.arm(ACTIONS[0], wizard=True)
+        self.steps = list(guided_actions(self.capture_layout.get() == "Solo"))
+        self.arm(self.steps.pop(0), wizard=True)
 
     def arm(self, action, wizard=False):
         if not wizard:
@@ -85,10 +96,13 @@ class ControllerEditor:
             self.next_prompt = None
         try:
             request = uuid.uuid4().hex
-            self.capture.arm(request, action)
-            self.pending = request, action, time.monotonic() + 14
-            self.status.set(f"Focus the MAME capture window and press or step on {action}.")
+            self.capture.arm(request, action, allow_skip=wizard)
+            self.pending = request, action, time.monotonic() + 18
+            hint = " or press F8 to skip" if wizard else ""
+            self.status.set(f"In MAME, press or step on {action}{hint}.")
         except OSError as error:
+            if self.guided:
+                self.close_capture()
             self.status.set(str(error))
 
     def accept(self, request, token):
@@ -96,6 +110,9 @@ class ControllerEditor:
             return
         _, action, _ = self.pending
         self.pending = None
+        if token == "SKIP" and self.guided:
+            self.advance(f"{action} skipped")
+            return
         try:
             value, device, name = normalized_binding(token, self.devices)
             if device and self.device_id and device.casefold() != self.device_id.casefold():
@@ -109,11 +126,18 @@ class ControllerEditor:
             if not self.name.get().strip():
                 self.name.set(name)
         self.mappings[action].set(value)
+        self.advance(f"{action} captured")
+
+    def advance(self, message):
         if self.steps:
-            self.next_prompt = time.monotonic() + 0.9
-            self.status.set(f"{action} captured. Release it and keep MAME focused for the next arrow.")
+            self.next_prompt = time.monotonic() + 0.65
+            self.status.set(message + ". Release the input and wait for the next prompt.")
+        elif self.guided:
+            self.close_capture()
+            self.window.lift()
+            self.status.set("Guided capture finished. Review the bindings and click Save profile.")
         else:
-            self.status.set(f"{action} captured. Release it, then pick another input or save.")
+            self.status.set(message + ". Pick another input or save.")
 
     def poll(self):
         import queue
@@ -128,14 +152,18 @@ class ControllerEditor:
                 self.devices[values[0]] = tuple(values[1:])
             elif kind == "ready":
                 self.ready = True
-                for button in self.buttons:
-                    button.state(["!disabled"])
-                self.wizard.state(["!disabled"])
-                names = ", ".join(name for _, name in self.devices.values())
-                self.status.set(f"Detected: {names}. Choose Capture beside an input." if names else
-                                "MAME sees no joystick. Keyboard input is available.")
+                if self.guided:
+                    self.start_wizard()
+                else:
+                    for button in self.buttons:
+                        button.state(["!disabled"])
+                    names = ", ".join(name for _, name in self.devices.values())
+                    self.status.set(f"Detected: {names}. Choose Capture beside an input." if names else
+                                    "MAME sees no joystick. Keyboard input is available.")
             elif kind == "capture":
                 self.accept(*values)
+                if not self.capture:
+                    return
             elif kind in ("closed", "error"):
                 self.close_capture()
                 self.status.set(values[0] if values else "MAME capture closed. Reopen it to capture more inputs.")
@@ -145,7 +173,10 @@ class ControllerEditor:
             self.next_prompt = None
             self.arm(self.steps.pop(0), wizard=True)
         if self.pending and now > self.pending[2]:
-            self.steps.clear()
+            if self.guided:
+                self.close_capture()
+                self.status.set("An input timed out. Captured bindings are kept. Resume with guided or manual capture.")
+                return
             self.pending = None
             self.status.set("Capture timed out. Click Capture and focus the MAME window to try again.")
         if not self.ready and now - self.capture_started > 35:
@@ -185,7 +216,8 @@ class ControllerEditor:
         for button in self.buttons:
             button.state(["disabled"])
         self.open_button.state(["!disabled"])
-        self.wizard.state(["disabled"])
+        self.wizard.state(["!disabled"])
+        self.guided = False
         self.steps.clear()
         self.next_prompt = None
 

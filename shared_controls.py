@@ -9,6 +9,10 @@ from pathlib import Path
 
 ACTIONS = ("Up", "Down", "Left", "Right", "Up-left", "Up-right",
            "Start", "Select left", "Select right", "Coin")
+def guided_actions(solo=False):
+    return ACTIONS if solo else ACTIONS[:4] + ACTIONS[6:]
+
+
 JOY_TOKEN = re.compile(r"JOYCODE_(\d+)_([A-Z0-9_]+)")
 KEY_TOKEN = re.compile(r"KEYCODE_[A-Z0-9_]+")
 CAPTURE = Path(__file__).with_name("CaptureInputs.lua")
@@ -94,9 +98,9 @@ class Capture:
         self.process.wait()
         self.events.put(("closed",))
 
-    def arm(self, request, label):
+    def arm(self, request, label, *, allow_skip=False):
         temporary = self.directory / "request.tmp"
-        temporary.write_text(f"{request}\n{label}\n", encoding="ascii")
+        temporary.write_text(f"{request}\n{label}\n{int(allow_skip)}\n", encoding="ascii")
         temporary.replace(self.directory / "request.txt")
 
     def close(self):

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mamelayout version="2">
+  <!-- Output bindings follow ddr_state::ddr_output_callback in MAME. -->
+  <element name="trim"><rect><color red="0.16" green="0.23" blue="0.32" /></rect></element>
+  <element name="spot" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.225" green="0.174" blue="0.096" /><color state="1" red="1" green="0.7" blue="0.24" /></rect>
+  </element>
+  <element name="speaker_ring" defstate="0">
+    <disk><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.096" green="0.225" blue="0.193" /><color state="1" red="0.24" green="1" blue="0.81" /></disk>
+  </element>
+  <element name="speaker_center"><disk><color red="0.04" green="0.06" blue="0.09" /></disk></element>
+  <element name="start_blue" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.079" green="0.171" blue="0.225" /><color state="1" red="0.14" green="0.68" blue="1" /></rect>
+    <text string="START"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="start_pink" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.225" green="0.103" blue="0.147" /><color state="1" red="1" green="0.28" blue="0.54" /></rect>
+    <text string="START"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="p1_up" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.079" green="0.171" blue="0.225" /><color state="1" red="0.14" green="0.68" blue="1" /></rect>
+    <text string="UP"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="p2_up" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.225" green="0.103" blue="0.147" /><color state="1" red="1" green="0.28" blue="0.54" /></rect>
+    <text string="UP"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="p1_left" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.079" green="0.171" blue="0.225" /><color state="1" red="0.14" green="0.68" blue="1" /></rect>
+    <text string="L"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="p2_left" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.225" green="0.103" blue="0.147" /><color state="1" red="1" green="0.28" blue="0.54" /></rect>
+    <text string="L"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="p1_right" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.079" green="0.171" blue="0.225" /><color state="1" red="0.14" green="0.68" blue="1" /></rect>
+    <text string="R"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="p2_right" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.225" green="0.103" blue="0.147" /><color state="1" red="1" green="0.28" blue="0.54" /></rect>
+    <text string="R"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="p1_down" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.079" green="0.171" blue="0.225" /><color state="1" red="0.14" green="0.68" blue="1" /></rect>
+    <text string="DN"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="p2_down" defstate="0">
+    <rect><bounds x="0" y="0" width="1" height="1" /><color state="0" red="0.225" green="0.103" blue="0.147" /><color state="1" red="1" green="0.28" blue="0.54" /></rect>
+    <text string="DN"><bounds x="0.08" y="0.26" width="0.84" height="0.48" /><color state="0" red="0.89" green="0.94" blue="1" /><color state="1" red="0.03" green="0.05" blue="0.09" /></text>
+  </element>
+  <element name="title"><text string="DANCE DANCE REVOLUTION"><color red="0.89" green="0.94" blue="1" /></text></element>
+  <element name="subtitle"><text string="KONAMI SYSTEM 573  /  CABINET LIGHTS"><color red="0.52" green="0.65" blue="0.77" /></text></element>
+  <element name="marquee1"><text string="MARQUEE"><color red="0.52" green="0.65" blue="0.77" /></text></element>
+  <element name="speaker1"><text string="SPEAKER"><color red="0.52" green="0.65" blue="0.77" /></text></element>
+  <element name="stage1"><text string="PLAYER 1 STAGE"><color red="0.14" green="0.68" blue="1" /></text></element>
+  <element name="marquee2"><text string="MARQUEE"><color red="0.52" green="0.65" blue="0.77" /></text></element>
+  <element name="speaker2"><text string="SPEAKER"><color red="0.52" green="0.65" blue="0.77" /></text></element>
+  <element name="stage2"><text string="PLAYER 2 STAGE"><color red="1" green="0.28" blue="0.54" /></text></element>
+  <element name="footer"><text string="SYSTEM 573   /   2-PLAYER CABINET"><color red="0.52" green="0.65" blue="0.77" /></text></element>
+  <view name="DDR System 573 Cabinet Lighting">
+    <bounds x="0" y="0" width="1120" height="700" />
+    <screen index="0"><bounds x="208" y="85" width="704" height="528" /></screen>
+    <element ref="title"><bounds x="208" y="12" width="704" height="37" /></element>
+    <element ref="subtitle"><bounds x="208" y="53" width="704" height="17" /></element>
+    <element ref="trim"><bounds x="202" y="79" width="716" height="4" /></element>
+    <element ref="trim"><bounds x="202" y="615" width="716" height="4" /></element>
+    <element ref="trim"><bounds x="202" y="83" width="4" height="532" /></element>
+    <element ref="trim"><bounds x="914" y="83" width="4" height="532" /></element>
+    <element ref="trim"><bounds x="24" y="648" width="1072" height="2" /></element>
+    <element ref="marquee1"><bounds x="36" y="100" width="136" height="19" /></element>
+    <element ref="spot" name="body left high"><bounds x="36" y="128" width="64" height="22" /></element>
+    <element ref="spot" name="body left low"><bounds x="108" y="128" width="64" height="22" /></element>
+    <element ref="speaker_ring" name="speaker"><bounds x="63" y="190" width="82" height="82" /></element>
+    <element ref="speaker_center"><bounds x="74" y="201" width="60" height="60" /></element>
+    <element ref="speaker1"><bounds x="36" y="284" width="136" height="17" /></element>
+    <element ref="start_blue" name="lamp0"><bounds x="46" y="358" width="116" height="38" /></element>
+    <element ref="stage1"><bounds x="36" y="439" width="136" height="20" /></element>
+    <element ref="p1_up" name="foot 1p up"><bounds x="82" y="472" width="44" height="44" /></element>
+    <element ref="p1_left" name="foot 1p left"><bounds x="36" y="518" width="44" height="44" /></element>
+    <element ref="p1_right" name="foot 1p right"><bounds x="128" y="518" width="44" height="44" /></element>
+    <element ref="p1_down" name="foot 1p down"><bounds x="82" y="564" width="44" height="44" /></element>
+    <element ref="marquee2"><bounds x="948" y="100" width="136" height="19" /></element>
+    <element ref="spot" name="body right high"><bounds x="948" y="128" width="64" height="22" /></element>
+    <element ref="spot" name="body right low"><bounds x="1020" y="128" width="64" height="22" /></element>
+    <element ref="speaker_ring" name="speaker"><bounds x="975" y="190" width="82" height="82" /></element>
+    <element ref="speaker_center"><bounds x="986" y="201" width="60" height="60" /></element>
+    <element ref="speaker2"><bounds x="948" y="284" width="136" height="17" /></element>
+    <element ref="start_pink" name="lamp1"><bounds x="958" y="358" width="116" height="38" /></element>
+    <element ref="stage2"><bounds x="948" y="439" width="136" height="20" /></element>
+    <element ref="p2_up" name="foot 2p up"><bounds x="994" y="472" width="44" height="44" /></element>
+    <element ref="p2_left" name="foot 2p left"><bounds x="948" y="518" width="44" height="44" /></element>
+    <element ref="p2_right" name="foot 2p right"><bounds x="1040" y="518" width="44" height="44" /></element>
+    <element ref="p2_down" name="foot 2p down"><bounds x="994" y="564" width="44" height="44" /></element>
+    <element ref="footer"><bounds x="208" y="663" width="704" height="19" /></element>
+  </view>
+</mamelayout>

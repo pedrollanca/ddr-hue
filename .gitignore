@@ -1,0 +1,26 @@
+# Local Hue credentials and settings
+Pairing.xml
+bridge-keys.xml
+bridge-pubkey.pem
+PC.json
+Mappings.json
+.env
+.env.*
+*.pfx
+*.key
+
+# Local build, test and emulator files
+*.tmp
+*.log
+*.zip
+*.7z
+*.chd
+*.exe
+*.dll
+bin/
+obj/
+roms/
+nvram/
+cfg/
+sta/
+work/

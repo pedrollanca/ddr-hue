@@ -25,6 +25,16 @@ Double-click **Start DDR Hue.cmd**. In **Setup**, browse to **mame.exe**. The ap
 
 For a standalone MAME process, start it with **-output network** and set **MAME network host** to that PC. The default is **127.0.0.1** on TCP 8000. TCP attach can only show signals MAME sends during the connection. On supported MAME builds, the app's own launcher uses a Lua script to discover registered lamps that are currently off.
 
+## Set up a joystick or dance pad
+
+In **Controllers**, choose **MAME defaults** to use your existing MAME inputs, or create a named profile such as **Joystick** or **L-TEK**. Connect the intended devices before launch. Choose a DDR version and click **Configure selected game**.
+
+MAME captures the actual keyboard key, joystick button, axis, or pad step. Press **Tab** inside the game and open **Input (this Machine)**, or **Input Settings → Input Assignments (this system)** on newer builds. Highlight each P1 arrow, press **Enter**, then move the joystick or step on that panel. Repeat for **Start** and, if needed, **Coin** and P2. A dance pad without menu buttons can use the keyboard for Start and Coin. Exit MAME normally to save.
+
+For multiple mixes, MAME's **Input (general)**, or **Input Assignments (general)**, sets shared defaults within that profile. Per-game overrides take precedence, and some mixes expose different controls. A named profile starts from the current MAME default and game configuration where available. It saves its own copies under **%LOCALAPPDATA%\DDR-Hue\controller-profiles**, leaving the original config alone. Switch profiles in DDR Hue before launching. Copy the profile directory and settings.json together when migrating, then check device assignments on the other PC. Windows can change joystick numbers when controllers are plugged in differently. Recheck the mappings after changing the connected devices.
+
+[MAME input assignment help](https://docs.mamedev.org/usingmame/ui.html)
+
 ## Set up Hue
 
 1. In the Hue phone app, open **Settings → Entertainment areas** and add the lights to one area. A Hue room can contain the same lights.

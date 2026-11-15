@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import argparse
 import socket
+import subprocess
 import threading
 import time
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from tkinter import colorchooser, filedialog, messagebox, ttk
+from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
+from controller_profiles import create_profile, profile_directory
 import hue
 from lighting_demo import Demo, colors_for_step
 import mame
@@ -51,13 +53,13 @@ class MameSession:
             self.network_status = f"Waiting for {self.host}:8000"
             self.stop.wait(0.75)
 
-    def launch(self, executable, game, overlay):
+    def launch(self, executable, game, overlay, profile=None):
         if self.process and self.process.poll() is None:
             raise RuntimeError("Close the current MAME game first.")
         self.values = {}
         self.last_frame = 0.0
         self.error = ""
-        process = self.process = mame.launch(executable, game, overlay)
+        process = self.process = mame.launch(executable, game, overlay, profile=profile)
 
         def read_frames():
             with process.stdout as lines:
@@ -176,9 +178,11 @@ class App:
             ttk.Label(self.root, textvariable=status, padding=(12, 2)).pack(fill="x")
         tabs = ttk.Notebook(self.root)
         tabs.pack(fill="both", expand=True, padx=12, pady=8)
-        preview, lights, setup = (ttk.Frame(tabs, padding=10) for _ in range(3))
-        for widget, title in ((preview, "Cabinet"), (lights, "Lights"), (setup, "Setup")):
+        preview, lights, controls_tab, setup = (ttk.Frame(tabs, padding=10) for _ in range(4))
+        for widget, title in ((preview, "Cabinet"), (lights, "Lights"),
+                              (controls_tab, "Controllers"), (setup, "Setup")):
             tabs.add(widget, text=title)
+        self.build_controllers(controls_tab)
         self.cabinet = Cabinet(preview)
         self.cabinet.pack(side="left", fill="both", expand=True)
         raw = ttk.Frame(preview, padding=(10, 0, 0, 0))
@@ -231,6 +235,68 @@ class App:
             "open Settings > Entertainment areas, add your lights to one area, then refresh here."
         )).grid(row=6, column=1, sticky="w", pady=12)
         setup.columnconfigure(1, weight=1)
+
+    def build_controllers(self, tab):
+        row = ttk.Frame(tab)
+        row.pack(fill="x", pady=(0, 14))
+        ttk.Label(row, text="Profile for next launch").pack(side="left", padx=(0, 8))
+        self.controller_profile = ttk.Combobox(row, state="readonly", width=29)
+        self.controller_profile.pack(side="left", padx=(0, 8))
+        self.controller_profile.bind("<<ComboboxSelected>>", self.save_controller_profile)
+        ttk.Button(row, text="New profile", command=self.add_controller_profile).pack(side="left")
+        ttk.Button(row, text="Configure selected game", command=self.configure_controller).pack(side="left", padx=8)
+        ttk.Label(tab, text=(
+            "Use MAME defaults to keep using your installed MAME configuration. "
+            "A named profile keeps separate MAME settings for that controller setup."
+        ), wraplength=730).pack(anchor="w", pady=(0, 16))
+        rows = (
+            "1. Connect the joysticks or USB dance pads you want to use. Choose a profile and game.",
+            "2. Click Configure selected game. In MAME, press Tab and open Input (this Machine). "
+            "On newer MAME builds, open Input Settings > Input Assignments (this system).",
+            "3. Highlight P1 Up, Down, Left or Right, then press Enter and move the stick or step on one pad panel. "
+            "Repeat for 1 Player Start and for P2 if you use two players. Map Coin 1 as needed.",
+            "4. Exit MAME normally to save. Choose this profile on later launches. "
+            "Use MAME's general input assignments for shared defaults across games in the same profile.",
+        )
+        for instruction in rows:
+            ttk.Label(tab, text=instruction, wraplength=730).pack(anchor="w", pady=(0, 10))
+        self.refresh_controller_profiles()
+
+    def refresh_controller_profiles(self):
+        profiles = self.config["profiles"]
+        self.controller_profile["values"] = ["MAME defaults", *(item["name"] for item in profiles)]
+        index = next((i for i, item in enumerate(profiles, 1)
+                      if item["id"] == self.config["profile"]), 0)
+        self.controller_profile.current(index)
+
+    def save_controller_profile(self, _event=None):
+        index = self.controller_profile.current()
+        self.config["profile"] = self.config["profiles"][index - 1]["id"] if index > 0 else ""
+        self.persist()
+
+    def add_controller_profile(self):
+        name = simpledialog.askstring("New controller profile", "Name (for example, Joystick or L-TEK):",
+                                      parent=self.root)
+        if name is None:
+            return
+        try:
+            item = create_profile(self.config["profiles"], name)
+        except ValueError as error:
+            self.fail(error)
+            return
+        self.config["profiles"] = [*self.config["profiles"], item]
+        self.config["profile"] = item["id"]
+        self.refresh_controller_profiles()
+        self.persist()
+
+    def configure_controller(self):
+        if not self.catalog.get(self.game.get()):
+            self.fail("Scan games and choose a DDR version first.")
+            return
+        if messagebox.askokcancel("MAME controller setup",
+                                  "After MAME opens, press Tab and configure the game's inputs. "
+                                  "Exit MAME normally to save the selected profile.", parent=self.root):
+            self.launch()
 
     def fail(self, error):
         messagebox.showerror("DDR Hue", str(error), parent=self.root)
@@ -296,8 +362,10 @@ class App:
             self.fail("Scan games and choose a DDR version first.")
             return
         try:
-            self.session.launch(self.config["mame"], selected, self.config["overlay"])
-        except (OSError, ValueError, RuntimeError) as error:
+            profile_id = self.config["profile"]
+            profile = profile_directory(DATA_DIR / "controller-profiles", profile_id) if profile_id else None
+            self.session.launch(self.config["mame"], selected, self.config["overlay"], profile=profile)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             self.fail(error)
             return
         self.clear_demo()
@@ -683,6 +751,11 @@ def main():
     app = App(root, smoke=args.smoke_test)
     if args.smoke_test:
         try:
+            assert app.controller_profile.get() == "MAME defaults"
+            app.config["profiles"] = [{"id": "demo-profile", "name": "Test joystick"}]
+            app.config["profile"] = "demo-profile"
+            app.refresh_controller_profiles()
+            assert app.controller_profile.get() == "Test joystick"
             app.toggle_demo()
             samples, step = app.demo_frame(app.demo.started + 3.0)
             assert step.label == "Both marquee lamps"

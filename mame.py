@@ -29,18 +29,26 @@ for player in (1, 2):
 OUTPUT_RECORD = re.compile(r"(.+?)\s*=\s*(-?\d+)\s*$")
 
 
+def query(exe: Path, *arguments: str) -> str:
+    result = subprocess.run(
+        [str(exe), *arguments], cwd=exe.parent, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=20,
+        check=True, creationflags=NO_WINDOW,
+    )
+    return result.stdout
+
+
+def config_directory(exe: Path, game: str) -> Path:
+    config = query(exe, game, "-showconfig")
+    match = re.search(r"^cfg_directory[ \t]+(.+)$", config, re.M)
+    configured = match[1].strip().strip('"') if match else "cfg"
+    return exe.parent / os.path.expandvars(os.path.expanduser(configured))
+
+
 def catalog(executable: str) -> list[tuple[str, str]]:
     exe = Path(executable).resolve(strict=True)
 
-    def query(option: str) -> str:
-        result = subprocess.run(
-            [str(exe), option], cwd=exe.parent, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=20,
-            check=True, creationflags=NO_WINDOW,
-        )
-        return result.stdout
-
-    config = query("-showconfig")
+    config = query(exe, "-showconfig")
     match = re.search(r"^rompath[ \t]+(.+)$", config, re.M)
     rompath = match[1] if match else "roms"
     sets = set()
@@ -61,17 +69,23 @@ def catalog(executable: str) -> list[tuple[str, str]]:
         return []
     games = [
         (match[1], match[2])
-        for line in query("-listfull").splitlines()
+        for line in query(exe, "-listfull").splitlines()
         if (match := TITLE.fullmatch(line.rstrip())) and match[1].casefold() in sets
     ]
     return sorted(games, key=lambda entry: entry[1].casefold())
 
 
-def launch(executable: str, game: str, overlay: bool) -> subprocess.Popen:
+def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = None) -> subprocess.Popen:
     if not SET_NAME.fullmatch(game):
         raise ValueError("Choose a valid MAME game.")
     exe = Path(executable).resolve(strict=True)
     args = [str(exe), game, "-output", "network", "-autoboot_script", str(SNAPSHOT)]
+    if profile is not None:
+        from controller_profiles import seed_profile
+
+        if not (profile / "default.cfg").exists() or not (profile / f"{game}.cfg").exists():
+            seed_profile(profile, config_directory(exe, game), game)
+        args += ["-cfg_directory", str(profile), "-joystick"]
     if overlay:
         args += ["-view", "DDR System 573 Cabinet Lighting"]
     return subprocess.Popen(args, cwd=exe.parent, stdout=subprocess.PIPE,

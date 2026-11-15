@@ -9,9 +9,10 @@ import time
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
+from tkinter import colorchooser, filedialog, messagebox, ttk
 
-from controller_profiles import create_profile, profile_directory
+from controller_profiles import profile_directory
+from controller_editor import ControllerEditor
 import hue
 from lighting_demo import Demo, colors_for_step
 import mame
@@ -25,6 +26,7 @@ class MameSession:
         self.values = {}
         self.last_frame = 0.0
         self.error = ""
+        self.shared_status = ""
         self.remote = {}
         self.network_status = "Waiting for MAME"
         self.stop = threading.Event()
@@ -53,21 +55,34 @@ class MameSession:
             self.network_status = f"Waiting for {self.host}:8000"
             self.stop.wait(0.75)
 
-    def launch(self, executable, game, overlay, profile=None):
+    def launch(self, executable, game, overlay, profile=None, shared_profiles=()):
         if self.process and self.process.poll() is None:
             raise RuntimeError("Close the current MAME game first.")
         self.values = {}
         self.last_frame = 0.0
         self.error = ""
-        process = self.process = mame.launch(executable, game, overlay, profile=profile)
+        self.shared_status = ""
+        process = self.process = mame.launch(executable, game, overlay, profile=profile, shared_profiles=shared_profiles)
 
         def read_frames():
-            with process.stdout as lines:
-                for line in lines:
-                    values = mame.snapshot(line)
-                    if values is not None and process is self.process:
-                        self.values = values
-                        self.last_frame = time.monotonic()
+            try:
+                with process.stdout as lines:
+                    for line in lines:
+                        if process is not self.process:
+                            continue
+                        if line.startswith(b"DDR-INPUT-APPLIED\t"):
+                            fields = line.decode().split()
+                            self.shared_status = f"{fields[1]} shared fields mapped" if fields[1] != "0" else "no matching shared inputs"
+                        elif line.startswith(b"DDR-INPUT-ERROR\t"):
+                            self.shared_status = "shared input mapping failed"
+                        else:
+                            values = mame.snapshot(line)
+                            if values is not None:
+                                self.values = values
+                                self.last_frame = time.monotonic()
+            finally:
+                if process.ddr_input_folder:
+                    process.ddr_input_folder.cleanup()
 
         def read_errors():
             with process.stderr as lines:
@@ -153,6 +168,7 @@ class App:
         self.health = {}
         self.next_preview = 0.0
         self.smoke = smoke
+        self.controller_editor = None
         self.build()
         if not smoke:
             threading.Thread(target=self.session.attach, daemon=True).start()
@@ -161,6 +177,18 @@ class App:
         self.root.after(33, self.tick)
 
     def build(self):
+        navigation = tk.Frame(self.root, bg="#182334", padx=12, pady=8)
+        navigation.pack(fill="x")
+        self.page_name = tk.StringVar(value="Cabinet")
+        for title in ("Cabinet", "Lights", "Controllers", "Setup"):
+            button = tk.Radiobutton(
+                navigation, text=title, value=title, variable=self.page_name,
+                command=self.show_page, indicatoron=False, width=13, padx=5, pady=7,
+                bg="#26364c", fg="#edf4ff", activebackground="#435a76", activeforeground="#ffffff",
+                selectcolor="#16654f", highlightbackground="#182334", highlightcolor="#99f4cf",
+                borderwidth=0, font=("Segoe UI", 10, "bold"),
+            )
+            button.pack(side="left", padx=(0, 7))
         controls = ttk.Frame(self.root, padding=12)
         controls.pack(fill="x")
         self.game = tk.StringVar()
@@ -176,12 +204,11 @@ class App:
         self.hue_status = tk.StringVar(value="Hue: stopped")
         for status in (self.mame_status, self.hue_status):
             ttk.Label(self.root, textvariable=status, padding=(12, 2)).pack(fill="x")
-        tabs = ttk.Notebook(self.root)
-        tabs.pack(fill="both", expand=True, padx=12, pady=8)
-        preview, lights, controls_tab, setup = (ttk.Frame(tabs, padding=10) for _ in range(4))
-        for widget, title in ((preview, "Cabinet"), (lights, "Lights"),
-                              (controls_tab, "Controllers"), (setup, "Setup")):
-            tabs.add(widget, text=title)
+        area = ttk.Frame(self.root)
+        area.pack(fill="both", expand=True, padx=12, pady=8)
+        preview, lights, controls_tab, setup = (ttk.Frame(area, padding=10) for _ in range(4))
+        self.pages = dict(Cabinet=preview, Lights=lights, Controllers=controls_tab, Setup=setup)
+        self.show_page()
         self.build_controllers(controls_tab)
         self.cabinet = Cabinet(preview)
         self.cabinet.pack(side="left", fill="both", expand=True)
@@ -236,67 +263,89 @@ class App:
         )).grid(row=6, column=1, sticky="w", pady=12)
         setup.columnconfigure(1, weight=1)
 
+    def show_page(self):
+        for page in self.pages.values():
+            page.pack_forget()
+        self.pages[self.page_name.get()].pack(fill="both", expand=True)
+
     def build_controllers(self, tab):
         row = ttk.Frame(tab)
-        row.pack(fill="x", pady=(0, 14))
-        ttk.Label(row, text="Profile for next launch").pack(side="left", padx=(0, 8))
-        self.controller_profile = ttk.Combobox(row, state="readonly", width=29)
+        row.pack(fill="x", pady=(0, 12))
+        ttk.Label(row, text="Use when launching").pack(side="left", padx=(0, 8))
+        self.controller_profile = ttk.Combobox(row, state="readonly", width=31)
         self.controller_profile.pack(side="left", padx=(0, 8))
         self.controller_profile.bind("<<ComboboxSelected>>", self.save_controller_profile)
-        ttk.Button(row, text="New profile", command=self.add_controller_profile).pack(side="left")
-        ttk.Button(row, text="Configure selected game", command=self.configure_controller).pack(side="left", padx=8)
+        ttk.Button(row, text="Capture a controller", command=self.open_controller_editor).pack(side="left")
+        ttk.Button(row, text="Edit selected", command=self.edit_shared_controller).pack(side="left", padx=8)
+        self.saved_controllers = ttk.Treeview(tab, show="headings", selectmode="browse",
+                                              columns=("name", "device", "player", "bindings"), height=8)
+        for key, label, width in (("name", "Profile", 170), ("device", "Controller recognized by MAME", 285),
+                                  ("player", "Player", 70), ("bindings", "Captured inputs", 260)):
+            self.saved_controllers.heading(key, text=label)
+            self.saved_controllers.column(key, width=width, stretch=key in ("device", "bindings"))
+        self.saved_controllers.pack(fill="x", pady=(0, 14))
         ttk.Label(tab, text=(
-            "Use MAME defaults to keep using your installed MAME configuration. "
-            "A named profile keeps separate MAME settings for that controller setup."
-        ), wraplength=730).pack(anchor="w", pady=(0, 16))
-        rows = (
-            "1. Connect the joysticks or USB dance pads you want to use. Choose a profile and game.",
-            "2. Click Configure selected game. In MAME, press Tab and open Input (this Machine). "
-            "On newer MAME builds, open Input Settings > Input Assignments (this system).",
-            "3. Highlight P1 Up, Down, Left or Right, then press Enter and move the stick or step on one pad panel. "
-            "Repeat for 1 Player Start and for P2 if you use two players. Map Coin 1 as needed.",
-            "4. Exit MAME normally to save. Choose this profile on later launches. "
-            "Use MAME's general input assignments for shared defaults across games in the same profile.",
-        )
-        for instruction in rows:
-            ttk.Label(tab, text=instruction, wraplength=730).pack(anchor="w", pady=(0, 10))
+            "Capture a controller once. Use Auto-match controllers to apply saved profiles by device ID "
+            "when each mix starts. Assign a second device to Player 2 to use both at once."
+        ), wraplength=730).pack(anchor="w", pady=(0, 8))
+        ttk.Label(tab, text=(
+            "Capture the four arrows, then Start, Select or Coin as needed. Add Up-left and Up-right "
+            "for six-panel Solo cabinets. Skipped controls keep their MAME assignments."
+        ), wraplength=730).pack(anchor="w")
         self.refresh_controller_profiles()
 
     def refresh_controller_profiles(self):
-        profiles = self.config["profiles"]
-        self.controller_profile["values"] = ["MAME defaults", *(item["name"] for item in profiles)]
-        index = next((i for i, item in enumerate(profiles, 1)
-                      if item["id"] == self.config["profile"]), 0)
+        shared = self.config["shared_controllers"]
+        legacy = self.config["profiles"]
+        self.profile_options = [("defaults", "", "MAME defaults"), ("shared", "auto", "Auto-match controllers")]
+        self.profile_options += [("shared", item["id"], item["name"]) for item in shared]
+        self.profile_options += [("legacy", item["id"], f"{item['name']} (MAME config)") for item in legacy]
+        self.controller_profile["values"] = [label for _, _, label in self.profile_options]
+        active = (("shared", self.config["shared_profile"]) if self.config["shared_profile"]
+                  else ("legacy", self.config["profile"]) if self.config["profile"] else ("defaults", ""))
+        index = next((i for i, (kind, key, _) in enumerate(self.profile_options) if (kind, key) == active), 0)
         self.controller_profile.current(index)
+        self.saved_controllers.delete(*self.saved_controllers.get_children())
+        for profile in shared:
+            self.saved_controllers.insert("", "end", iid=profile["id"], values=(
+                profile["name"], profile["device_name"], profile["player"], ", ".join(profile["bindings"]),
+            ))
 
     def save_controller_profile(self, _event=None):
         index = self.controller_profile.current()
-        self.config["profile"] = self.config["profiles"][index - 1]["id"] if index > 0 else ""
+        if index < 0:
+            return
+        kind, key, _ = self.profile_options[index]
+        self.config["profile"] = key if kind == "legacy" else ""
+        self.config["shared_profile"] = key if kind == "shared" else ""
         self.persist()
 
-    def add_controller_profile(self):
-        name = simpledialog.askstring("New controller profile", "Name (for example, Joystick or L-TEK):",
-                                      parent=self.root)
-        if name is None:
+    def open_controller_editor(self, profile=None):
+        if self.controller_editor:
+            self.controller_editor.window.lift()
             return
-        try:
-            item = create_profile(self.config["profiles"], name)
-        except ValueError as error:
-            self.fail(error)
-            return
-        self.config["profiles"] = [*self.config["profiles"], item]
-        self.config["profile"] = item["id"]
+        self.controller_editor = ControllerEditor(self, profile)
+
+    def edit_shared_controller(self):
+        choice = self.saved_controllers.selection()
+        if choice:
+            profile = next(item for item in self.config["shared_controllers"] if item["id"] == choice[0])
+            self.open_controller_editor(profile)
+
+    def store_shared_controller(self, profile):
+        updated = [item for item in self.config["shared_controllers"] if item["id"] != profile["id"]]
+        self.config["shared_controllers"] = [profile, *updated]
+        self.config["profile"] = ""
+        self.config["shared_profile"] = "auto"
+        self.persist()
         self.refresh_controller_profiles()
-        self.persist()
 
-    def configure_controller(self):
-        if not self.catalog.get(self.game.get()):
-            self.fail("Scan games and choose a DDR version first.")
-            return
-        if messagebox.askokcancel("MAME controller setup",
-                                  "After MAME opens, press Tab and configure the game's inputs. "
-                                  "Exit MAME normally to save the selected profile.", parent=self.root):
-            self.launch()
+    def shared_profiles_for_launch(self):
+        choice = self.config["shared_profile"]
+        if choice == "auto":
+            # Prefer identified, connected gamepads. Keyboard-only profiles are fallbacks per player.
+            return sorted(self.config["shared_controllers"], key=lambda item: not item["device"])
+        return [item for item in self.config["shared_controllers"] if item["id"] == choice]
 
     def fail(self, error):
         messagebox.showerror("DDR Hue", str(error), parent=self.root)
@@ -357,6 +406,9 @@ class App:
         if self.demo and self.demo.physical:
             self.fail("Stop the Hue test before launching MAME.")
             return
+        if self.controller_editor and self.controller_editor.capture:
+            self.fail("Close the controller capture window before launching a game.")
+            return
         selected = self.catalog.get(self.game.get())
         if not selected or self.catalog_exe != self.config["mame"]:
             self.fail("Scan games and choose a DDR version first.")
@@ -364,7 +416,8 @@ class App:
         try:
             profile_id = self.config["profile"]
             profile = profile_directory(DATA_DIR / "controller-profiles", profile_id) if profile_id else None
-            self.session.launch(self.config["mame"], selected, self.config["overlay"], profile=profile)
+            self.session.launch(self.config["mame"], selected, self.config["overlay"], profile=profile,
+                                shared_profiles=self.shared_profiles_for_launch())
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             self.fail(error)
             return
@@ -653,7 +706,10 @@ class App:
         if process and process.poll() is None:
             if now - self.session.last_frame < 1:
                 values = self.session.values
-                self.mame_status.set(f"MAME: {self.game_id} | {len(values)} output(s)")
+                status = f"MAME: {self.game_id} | {len(values)} output(s)"
+                if self.session.shared_status:
+                    status += " | " + self.session.shared_status
+                self.mame_status.set(status)
                 cached = self.config["known_outputs"].get(self.game_id, [])
                 if not values.keys() <= set(cached):
                     self.config["known_outputs"][self.game_id] = sorted(set(cached) | values.keys())
@@ -711,6 +767,8 @@ class App:
 
     def close(self):
         self.closing = True
+        if self.controller_editor:
+            self.controller_editor.close()
         self.session.stop.set()
         if self.dirty_outputs:
             self.persist()
@@ -755,7 +813,16 @@ def main():
             app.config["profiles"] = [{"id": "demo-profile", "name": "Test joystick"}]
             app.config["profile"] = "demo-profile"
             app.refresh_controller_profiles()
-            assert app.controller_profile.get() == "Test joystick"
+            assert app.controller_profile.get() == "Test joystick (MAME config)"
+            app.page_name.set("Controllers")
+            app.show_page()
+            assert app.pages["Controllers"].winfo_manager() == "pack"
+            assert not app.pages["Cabinet"].winfo_manager()
+            app.open_controller_editor()
+            assert "Up-left" in app.controller_editor.mappings
+            app.controller_editor.close()
+            app.page_name.set("Cabinet")
+            app.show_page()
             app.toggle_demo()
             samples, step = app.demo_frame(app.demo.started + 3.0)
             assert step.label == "Both marquee lamps"

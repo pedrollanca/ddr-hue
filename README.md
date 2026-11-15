@@ -25,15 +25,18 @@ Double-click **Start DDR Hue.cmd**. In **Setup**, browse to **mame.exe**. The ap
 
 For a standalone MAME process, start it with **-output network** and set **MAME network host** to that PC. The default is **127.0.0.1** on TCP 8000. TCP attach can only show signals MAME sends during the connection. On supported MAME builds, the app's own launcher uses a Lua script to discover registered lamps that are currently off.
 
-## Set up a joystick or dance pad
+## Capture a controller once
 
-In **Controllers**, choose **MAME defaults** to use your existing MAME inputs, or create a named profile such as **Joystick** or **L-TEK**. Connect the intended devices before launch. Choose a DDR version and click **Configure selected game**.
+1. Plug in your joystick or USB dance pad. Choose any detected DDR game in the picker, then go to **Controllers → Capture a controller → Open capture window**. DDR Hue uses MAME's own input detection. The temporary game window shows the capture prompts.
+2. Choose **Capture four arrows**, focus the MAME window, and follow the prompts. Release each input between steps. You can also capture a single row. Add **Up-left** and **Up-right** for Solo 2000. Capture **Start**, **Select left/right**, and **Coin** as needed. You can bind those to keys if the pad has no spare buttons or leave them blank to retain MAME's assignments.
+3. Save the profile with its cabinet player. The app switches to **Auto-match controllers**. When you launch a mix, it uses the saved profiles for connected device IDs, with one controller per player. If two matching profiles target the same player, the most recently edited matching joystick profile wins. Keyboard-only profiles are fallbacks. You can also explicitly choose a profile or **MAME defaults**. Earlier native profiles, if present, are labeled **(MAME config)**.
 
-MAME captures the actual keyboard key, joystick button, axis, or pad step. Press **Tab** inside the game and open **Input (this Machine)**, or **Input Settings → Input Assignments (this system)** on newer builds. Highlight each P1 arrow, press **Enter**, then move the joystick or step on that panel. Repeat for **Start** and, if needed, **Coin** and P2. A dance pad without menu buttons can use the keyboard for Start and Coin. Exit MAME normally to save.
+The same saved directional and menu bindings apply in compatible standard DDR and Dancing Stage sets. On Solo 2000, the diagonal bindings apply to the actual six-panel fields and do not override unrelated buttons in standard cabinets. Skipped or absent controls retain MAME's existing assignments. The shared profile loads the original game configuration into a temporary copy so overrides never leak into your default MAME config. Use **MAME defaults** to make permanent per-game configuration changes.
 
-For multiple mixes, MAME's **Input (general)**, or **Input Assignments (general)**, sets shared defaults within that profile. Per-game overrides take precedence, and some mixes expose different controls. A named profile starts from the current MAME default and game configuration where available. It saves its own copies under **%LOCALAPPDATA%\DDR-Hue\controller-profiles**, leaving the original config alone. Switch profiles in DDR Hue before launching. Copy the profile directory and settings.json together when migrating, then check device assignments on the other PC. Windows can change joystick numbers when controllers are plugged in differently. Recheck the mappings after changing the connected devices.
+Device matching uses the ID reported by MAME's Windows input provider. Some providers report slots such as XInput Player 1, which can follow the slot instead of the physical unit. Recheck the profile when changing providers, USB ports, or devices if Windows changes the ID. Controller profiles are stored with the rest of your GUI preferences in settings.json.
 
-[MAME input assignment help](https://docs.mamedev.org/usingmame/ui.html)
+[MAME input device ID documentation](https://docs.mamedev.org/advanced/devicemap.html)
+
 
 ## Set up Hue
 

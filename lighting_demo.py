@@ -78,3 +78,48 @@ def colors_for_step(lights, step, values):
         return {light["target"]: CHASE_COLOR if light["target"] == step.target else BLACK
                 for light in lights}
     return {light["target"]: light_rgb(light, values) for light in lights}
+
+class ManualTest:
+    """Temporary control state for clickable cabinet lamps and direct Hue checks."""
+    physical = True
+
+    def __init__(self, lamp_names, lights):
+        # Older cabinets publish speaker and start under these names.
+        self.aliases = {"Woofer neon": "speaker", "P1 Start": "start lamp"}
+        self.targets = {light["target"] for light in lights}
+        self.active = set()
+        self.direct = set()
+        self.set_lamps(lamp_names)
+
+    def set_lamps(self, names):
+        self.outputs = {name: output_name(name) for name in names}
+        self.active.intersection_update(self.outputs)
+
+    @staticmethod
+    def toggle_in(group, name):
+        if name in group:
+            group.remove(name)
+        else:
+            group.add(name)
+
+    def toggle_lamp(self, name):
+        if name in self.outputs:
+            self.toggle_in(self.active, name)
+
+    def toggle_channel(self, target):
+        if target in self.targets:
+            self.toggle_in(self.direct, target)
+
+    def clear(self):
+        self.active.clear()
+        self.direct.clear()
+
+    def values(self):
+        result = {output: int(name in self.active) for name, output in self.outputs.items()}
+        result.update({output: int(name in self.active) for name, output in self.aliases.items()
+                       if name in self.outputs})
+        return result
+
+    def colors(self, lights, values):
+        return {light["target"]: CHASE_COLOR if light["target"] in self.direct else light_rgb(light, values)
+                for light in lights}

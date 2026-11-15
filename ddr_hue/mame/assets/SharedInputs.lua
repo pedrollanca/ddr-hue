@@ -50,13 +50,17 @@ for _, port in pairs(machine.ioport.ports) do
         local match = player and selected[player]
         local saved = match and match.profile.bindings[name]
         if saved then
-            local code = saved
-            if code:sub(1, 4) == "JOY:" and type(match.slot) == "number" then
-                code = "JOYCODE_" .. match.slot .. "_" .. code:sub(5)
+            local codes = {}
+            for code in saved:gmatch("[^\t]+") do
+                if code:sub(1, 4) == "JOY:" and type(match.slot) == "number" then
+                    code = "JOYCODE_" .. match.slot .. "_" .. code:sub(5)
+                end
+                if inputs:code_to_token(inputs:code_from_token(code)) == code then
+                    codes[#codes + 1] = code
+                end
             end
-            local current = inputs:code_to_token(inputs:code_from_token(code))
-            if current == code then
-                field:set_input_seq("standard", inputs:seq_from_tokens(code))
+            if #codes > 0 then
+                field:set_input_seq("standard", inputs:seq_from_tokens(table.concat(codes, " OR ")))
                 count = count + 1
             end
         end

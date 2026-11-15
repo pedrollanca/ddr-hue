@@ -4,15 +4,35 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 
-DATA_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".config") / "DDR-Hue"
+DATA_DIR = Path(__file__).resolve().parent.parent
+LEGACY_DATA_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".config") / "DDR-Hue"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 PAIRING_FILE = DATA_DIR / "pairing.json"
 DEFAULTS = dict(mame="", game="", host="127.0.0.1", overlay=False,
                 bridge="", area="", area_cache={}, cabinet_layout="Auto", lights=[], known_outputs={}, profiles=[], profile="", shared_controllers=[], shared_profile="")
 MODES = ("Single", "Marquee", "Blend", "First priority", "Second priority", "Shared color")
+
+
+def migrate_local_data(directory, legacy_directory):
+    """Copy existing user settings beside the launcher without overwriting local edits."""
+    if directory.resolve() == legacy_directory.resolve():
+        return
+    for name in ("settings.json", "pairing.json"):
+        old = legacy_directory / name
+        new = directory / name
+        if old.is_file() and not new.exists():
+            try:
+                with old.open("rb") as source, new.open("xb") as destination:
+                    shutil.copyfileobj(source, destination)
+            except FileExistsError:
+                pass
+    profiles = legacy_directory / "controller-profiles"
+    if profiles.is_dir() and not (directory / profiles.name).exists():
+        shutil.copytree(profiles, directory / profiles.name)
 
 
 def load(path: Path, defaults=None):

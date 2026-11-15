@@ -10,14 +10,37 @@ from pathlib import Path
 
 ACTIONS = ("Up", "Down", "Left", "Right", "Up-left", "Up-right",
            "Start", "Select left", "Select right", "Coin")
+DIRECTIONS = ACTIONS[:6]
 def guided_actions(solo=False):
     return ACTIONS if solo else ACTIONS[:4] + ACTIONS[6:]
 
 
+def guided_bindings(solo=False, alternates=False):
+    directions = DIRECTIONS if solo else DIRECTIONS[:4]
+    return (
+        [(action, False) for action in directions]
+        + ([(action, True) for action in directions] if alternates else [])
+        + [(action, False) for action in ACTIONS[6:]]
+    )
+
+
 JOY_TOKEN = re.compile(r"JOYCODE_(\d+)_([A-Z0-9_]+)")
 KEY_TOKEN = re.compile(r"KEYCODE_[A-Z0-9_]+")
+KEY_NAMES = {
+    "BackSpace": "BACKSPACE", "Return": "ENTER", "Escape": "ESC", "Tab": "TAB",
+    "space": "SPACE", "Up": "UP", "Down": "DOWN", "Left": "LEFT", "Right": "RIGHT",
+    "Control_L": "LCONTROL", "Control_R": "RCONTROL", "Shift_L": "LSHIFT",
+    "Shift_R": "RSHIFT", "Alt_L": "LALT", "Alt_R": "RALT",
+}
 CAPTURE = Path(__file__).with_name("assets") / "CaptureInputs.lua"
 SHARED = Path(__file__).with_name("assets") / "SharedInputs.lua"
+
+
+def keyboard_token(keysym):
+    if re.fullmatch(r"[a-zA-Z0-9]|F(?:[1-9]|1[0-2])", keysym):
+        return "KEYCODE_" + keysym.upper()
+    key = KEY_NAMES.get(keysym)
+    return "KEYCODE_" + key if key else None
 
 
 def normalized_binding(token, devices):
@@ -45,15 +68,18 @@ def write_profiles(path, profiles):
         if player not in (1, 2):
             raise ValueError("Controller player must be 1 or 2.")
         lines.append(f"{{player={player}, device={lua_string(profile['device'])}, bindings={{")
-        for action, token in profile["bindings"].items():
-            if action in ACTIONS:
-                lines.append(f"[{lua_string(action)}]={lua_string(token)},")
+        for action in ACTIONS:
+            primary = profile["bindings"].get(action, "")
+            alternate = profile.get("alternates", {}).get(action, "") if action in DIRECTIONS else ""
+            tokens = tuple(dict.fromkeys(token for token in (primary, alternate) if token))
+            if tokens:
+                lines.append(f"[{lua_string(action)}]={lua_string(chr(9).join(tokens))},")
         lines.append("}},")
     lines.append("}")
     path.write_text("\n".join(lines), encoding="ascii")
 
 
-def capture_command(exe, directory, usage, config):
+def capture_command(exe, directory, usage, config, *, attached_window=None):
     if re.search(r"(?m)^-background_input\s", usage):
         background = "-background_input"
     elif re.search(r"(?m)^-global_inputs\s", usage):
@@ -67,6 +93,10 @@ def capture_command(exe, directory, usage, config):
         "-rompath", str(directory / "roms"), "-cfg_directory", str(directory / "cfg"),
         "-nvram_directory", str(directory / "nvram"), "-inipath", str(directory),
     ]
+    # Attached mode gives DirectInput background access even when MAME is invisible.
+    attached = attached_window is not None and re.search(r"(?m)^-attach_window\s", usage)
+    if attached:
+        args += ["-attach_window", str(attached_window), "-keyboardprovider", "dinput"]
     options = {"joystickprovider", "keyboardprovider", "joystick_map", "joystick_deadzone",
                "joystick_saturation", "joystick_threshold", "steadykey", "multikeyboard"}
     for line in config.splitlines():
@@ -74,6 +104,9 @@ def capture_command(exe, directory, usage, config):
         if len(entry) != 2 or entry[0] not in options:
             continue
         key, value = entry[0], entry[1].strip().strip('"')
+        if attached and key == "keyboardprovider":
+            # A Raw Input keyboard sends messages to its window owner, not the attached helper.
+            continue
         if key in {"steadykey", "multikeyboard"}:
             args.append(("-" if value == "1" else "-no") + key)
         elif value:
@@ -82,7 +115,7 @@ def capture_command(exe, directory, usage, config):
 
 
 class Capture:
-    def __init__(self, executable, game=""):
+    def __init__(self, executable, game="", *, attached_window=None):
         from ddr_hue.mame import core as mame
 
         if game and not mame.SET_NAME.fullmatch(game):
@@ -96,7 +129,7 @@ class Capture:
         try:
             usage = mame.query(exe, "-showusage")
             config = mame.query(exe, *([game] if game else []), "-showconfig")
-            args = capture_command(exe, self.directory, usage, config)
+            args = capture_command(exe, self.directory, usage, config, attached_window=attached_window)
             shutil.copyfile(CAPTURE, self.directory / "boot.lua")
             self.process = subprocess.Popen(
                 args, cwd=exe.parent, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

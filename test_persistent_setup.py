@@ -35,8 +35,9 @@ class PersistentSetupTests(unittest.TestCase):
 
     def test_guided_skip_advances_without_changing_a_binding(self):
         editor = ControllerEditor.__new__(ControllerEditor)
-        editor.pending = ("request", "Start", 10)
+        editor.pending = ("request", "Start")
         editor.guided = True
+        editor.skip = Mock()
         editor.mappings = {"Start": Mock()}
         editor.advance = Mock()
         editor.accept("request", "SKIP")

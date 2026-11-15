@@ -19,13 +19,16 @@ def cabinet_layout(preference, game="", title=""):
 
 
 class Cabinet(ttk.Frame):
-    def __init__(self, parent):
+    def __init__(self, parent, on_lamp=None):
         super().__init__(parent)
         self.canvas = tk.Canvas(self, width=520, height=465, bg=PANEL, highlightthickness=1,
                                 highlightbackground=BORDER)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", self.redraw)
         self.lamps = {}
+        self.item_names = {}
+        self.on_lamp = on_lamp
+        self.canvas.bind("<Button-1>", self.click_lamp)
         self.layout = "Standard"
         self.values = {}
         self.redraw()
@@ -39,6 +42,7 @@ class Cabinet(ttk.Frame):
         c = self.canvas
         c.delete("all")
         self.lamps.clear()
+        self.item_names.clear()
         solo = self.layout == "Solo"
         left, right = (142, 378) if solo else (105, 415)
         c.create_rectangle(left, 17, right, 306, fill="#253348", outline="#6b88a6", width=2)
@@ -84,6 +88,12 @@ class Cabinet(ttk.Frame):
         label = self.canvas.create_text((x1 + x2) / 2, (y1 + y2) / 2, text=text,
                                         font=("Segoe UI", 9, "bold"))
         self.lamps[name] = (shape, label)
+        self.item_names[shape] = self.item_names[label] = name
+
+    def click_lamp(self, _event):
+        current = self.canvas.find_withtag("current")
+        if self.on_lamp and current and current[0] in self.item_names:
+            self.on_lamp(self.item_names[current[0]])
 
     def update_signals(self, values):
         self.values = values

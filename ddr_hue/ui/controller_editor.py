@@ -8,8 +8,8 @@ import uuid
 from ctypes import wintypes
 from tkinter import ttk
 
-from shared_controls import ACTIONS, Capture, guided_actions, normalized_binding
-from ui_theme import BG, HIGHLIGHT, MUTED, PANEL
+from ddr_hue.mame.shared_controls import ACTIONS, Capture, guided_actions, normalized_binding
+from ddr_hue.ui.theme import BG, HIGHLIGHT, MUTED, PANEL
 
 
 def window_is_focused(window):

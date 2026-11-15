@@ -1,6 +1,7 @@
 """Deterministic cabinet and Hue channel diagnostics."""
 from dataclasses import dataclass
 
+from cabinet_view import SOLO_DIRECTIONS, STANDARD_DIRECTIONS
 from mame import SIGNALS
 from settings import light_rgb
 
@@ -22,13 +23,13 @@ def output_name(binding):
     return SIGNALS[binding][0][0] if binding in SIGNALS else binding
 
 
-def sequence(lights, physical=False):
+def sequence(lights, physical=False, *, solo=False):
+    stage = (tuple(f"P1 {direction}" for direction in SOLO_DIRECTIONS) if solo else
+             tuple(f"P{player} {direction}" for player in (1, 2) for direction in STANDARD_DIRECTIONS))
     ordered = (
         "Marquee left", "Marquee right", "Top neon", "Woofer neon",
         "Left cabinet high", "Left cabinet low", "Right cabinet high", "Right cabinet low",
-        "P1 Start", "P2 Start",
-        *(f"P{player} {direction}" for player in (1, 2)
-          for direction in ("up", "right", "down", "left")),
+        "P1 Start", *(() if solo else ("P2 Start",)), *stage,
     )
     steps = [Step("All off")]
     steps.extend(Step(binding, (output_name(binding),)) for binding in ordered[:2])
@@ -55,9 +56,9 @@ def sequence(lights, physical=False):
 
 
 class Demo:
-    def __init__(self, lights, started, physical=False):
+    def __init__(self, lights, started, physical=False, *, solo=False):
         self.physical = physical
-        self.steps = sequence(lights, physical)
+        self.steps = sequence(lights, physical, solo=solo)
         self.started = started
         self.names = tuple(dict.fromkeys(name for step in self.steps for name in step.active))
 

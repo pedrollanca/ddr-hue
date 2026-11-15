@@ -13,7 +13,9 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from controller_profiles import profile_directory
 from controller_editor import ControllerEditor
+from cabinet_view import Cabinet, LAYOUTS, cabinet_layout
 import hue
+import ui_theme
 from lighting_demo import Demo, colors_for_step
 import mame
 from settings import (DEFAULTS, MODES, DATA_DIR, PAIRING_FILE, SETTINGS_FILE,
@@ -94,52 +96,10 @@ class MameSession:
             threading.Thread(target=reader, daemon=True).start()
 
 
-class Cabinet(ttk.Frame):
-    """Front elevation with a cabinet screen above the two dance stages."""
-    def __init__(self, parent):
-        super().__init__(parent)
-        c = self.canvas = tk.Canvas(self, width=520, height=480, bg="#121925", highlightthickness=0)
-        c.pack(fill="both", expand=True)
-        self.lamps = {}
-        c.create_rectangle(105, 24, 415, 312, fill="#253348", outline="#7690ac", width=2)
-        c.create_rectangle(151, 106, 369, 234, fill="#101721", outline="#526c88", width=2)
-        c.create_text(260, 169, text="SCREEN", fill="#9db1c6", font=("Segoe UI", 12))
-        # Physical lamp locations: header, cabinet sides, speaker bay, and floor.
-        self.lamp("Top neon", 159, 35, 361, 54, "TOP NEON")
-        self.lamp("Marquee left", 144, 63, 257, 94, "MARQUEE L")
-        self.lamp("Marquee right", 263, 63, 376, 94, "MARQUEE R")
-        for side, left, right in (("Left", 112, 144), ("Right", 376, 408)):
-            self.lamp(f"{side} cabinet high", left, 118, right, 154, "HI")
-            self.lamp(f"{side} cabinet low", left, 187, right, 223, "LO")
-        self.lamp("P1 Start", 155, 243, 229, 266, "P1 START")
-        self.lamp("P2 Start", 291, 243, 365, 266, "P2 START")
-        self.lamp("Woofer neon", 166, 276, 354, 300, "WOOFER")
-        for player, x in ((1, 100), (2, 275)):
-            c.create_rectangle(x, 328, x + 145, 459, fill="#253348", outline="#7690ac")
-            for direction, dx, dy, text in (
-                ("up", 54, 8, "UP"), ("left", 13, 46, "L"),
-                ("right", 95, 46, "R"), ("down", 54, 84, "DN"),
-            ):
-                self.lamp(f"P{player} {direction}", x + dx, 328 + dy,
-                          x + dx + 36, 360 + dy, text)
-            c.create_text(x + 72, 391, text=f"P{player}", fill="#9db1c6")
-
-    def lamp(self, name, x1, y1, x2, y2, text):
-        shape = self.canvas.create_rectangle(x1, y1, x2, y2, outline="#56708d")
-        label = self.canvas.create_text((x1 + x2) / 2, (y1 + y2) / 2, text=text,
-                                        font=("Segoe UI", 8, "bold"))
-        self.lamps[name] = (shape, label)
-
-    def update_signals(self, values):
-        for name, (shape, label) in self.lamps.items():
-            state = mame.signal(name, values)
-            self.canvas.itemconfigure(shape, fill="#55e6bd" if state else "#364962" if state is False else "#1c2737")
-            self.canvas.itemconfigure(label, fill="#101721" if state else "#d6e2ef")
-
-
 class App:
     def __init__(self, root, *, smoke=False):
         self.root = root
+        ui_theme.apply(root)
         self.root.title("DDR Hue")
         self.root.minsize(920, 650)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
@@ -155,7 +115,7 @@ class App:
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ddr-io")
         self.pending = None
         self.stream = None
-        self.areas = []
+        self.areas = hue.saved_areas(self.config["area_cache"], self.config["bridge"])
         self.live = {}
         self.demo = None
         self.game_id = ""
@@ -174,18 +134,20 @@ class App:
             threading.Thread(target=self.session.attach, daemon=True).start()
             if self.config["mame"]:
                 self.scan()
+            if self.credentials.get("host") and self.credentials["host"] == self.config["bridge"]:
+                self.root.after(150, self.restore_bridge)
         self.root.after(33, self.tick)
 
     def build(self):
-        navigation = tk.Frame(self.root, bg="#182334", padx=12, pady=8)
+        navigation = tk.Frame(self.root, bg=ui_theme.PANEL, padx=12, pady=8)
         navigation.pack(fill="x")
         self.page_name = tk.StringVar(value="Cabinet")
         for title in ("Cabinet", "Lights", "Controllers", "Setup"):
             button = tk.Radiobutton(
                 navigation, text=title, value=title, variable=self.page_name,
                 command=self.show_page, indicatoron=False, width=13, padx=5, pady=7,
-                bg="#26364c", fg="#edf4ff", activebackground="#435a76", activeforeground="#ffffff",
-                selectcolor="#16654f", highlightbackground="#182334", highlightcolor="#99f4cf",
+                bg=ui_theme.CONTROL, fg=ui_theme.TEXT, activebackground=ui_theme.HOVER, activeforeground="#ffffff",
+                selectcolor=ui_theme.ACCENT, highlightbackground=ui_theme.PANEL, highlightcolor=ui_theme.HIGHLIGHT,
                 borderwidth=0, font=("Segoe UI", 10, "bold"),
             )
             button.pack(side="left", padx=(0, 7))
@@ -195,21 +157,32 @@ class App:
         self.games = ttk.Combobox(controls, textvariable=self.game, state="readonly", width=46)
         self.games.pack(side="left", fill="x", expand=True, padx=(0, 8))
         ttk.Button(controls, text="Scan games", command=self.scan).pack(side="left")
-        ttk.Button(controls, text="Launch MAME", command=self.launch).pack(side="left", padx=8)
+        ttk.Button(controls, text="Launch MAME", command=self.launch, style="Primary.TButton").pack(side="left", padx=8)
         self.demo_label = tk.StringVar(value="Demo")
         self.test_label = tk.StringVar(value="Test Hue lights")
         ttk.Button(controls, textvariable=self.demo_label, command=self.toggle_demo).pack(side="left")
         ttk.Button(controls, textvariable=self.test_label, command=self.toggle_hue_test).pack(side="left", padx=(8, 0))
         self.mame_status = tk.StringVar(value="MAME: choose an executable in Setup")
-        self.hue_status = tk.StringVar(value="Hue: stopped")
+        self.hue_status = tk.StringVar(value="Hue: saved area available" if self.selected_area() else "Hue: stopped")
         for status in (self.mame_status, self.hue_status):
-            ttk.Label(self.root, textvariable=status, padding=(12, 2)).pack(fill="x")
+            ttk.Label(self.root, textvariable=status, padding=(16, 2), style="Muted.TLabel").pack(fill="x")
         area = ttk.Frame(self.root)
         area.pack(fill="both", expand=True, padx=12, pady=8)
         preview, lights, controls_tab, setup = (ttk.Frame(area, padding=10) for _ in range(4))
         self.pages = dict(Cabinet=preview, Lights=lights, Controllers=controls_tab, Setup=setup)
         self.show_page()
         self.build_controllers(controls_tab)
+        toolbar = ttk.Frame(preview)
+        toolbar.pack(fill="x", pady=(0, 8))
+        ttk.Label(toolbar, text="Cabinet layout", style="Heading.TLabel").pack(side="left", padx=(0, 10))
+        preference = self.config["cabinet_layout"]
+        self.layout_choice = tk.StringVar(value=preference if preference in LAYOUTS else "Auto")
+        picker = ttk.Combobox(toolbar, textvariable=self.layout_choice, values=LAYOUTS,
+                              state="readonly", width=13)
+        picker.pack(side="left")
+        picker.bind("<<ComboboxSelected>>", self.save_cabinet_layout)
+        self.layout_status = tk.StringVar()
+        ttk.Label(toolbar, textvariable=self.layout_status, style="Muted.TLabel").pack(side="left", padx=12)
         self.cabinet = Cabinet(preview)
         self.cabinet.pack(side="left", fill="both", expand=True)
         raw = ttk.Frame(preview, padding=(10, 0, 0, 0))
@@ -257,11 +230,28 @@ class App:
         self.area_picker = ttk.Combobox(setup, textvariable=self.area_name, state="readonly")
         self.area_picker.grid(row=5, column=1, sticky="ew")
         self.area_picker.bind("<<ComboboxSelected>>", self.select_area)
+        self.show_areas()
         ttk.Label(setup, wraplength=690, text=(
             "For a new pairing, press the bridge button before clicking Pair bridge. In the Hue app, "
-            "open Settings > Entertainment areas, add your lights to one area, then refresh here."
+            "open Settings > Entertainment areas. DDR Hue remembers the selected area and checks it in the background."
         )).grid(row=6, column=1, sticky="w", pady=12)
         setup.columnconfigure(1, weight=1)
+
+    def effective_layout(self):
+        process = self.session.process
+        if process and process.poll() is None:
+            game = self.game_id
+            title = next((name for name, identifier in self.catalog.items() if identifier == game), "")
+        else:
+            title = self.game.get()
+            game = self.catalog.get(title, self.config["game"])
+        return cabinet_layout(self.layout_choice.get(), game, title)
+
+    def save_cabinet_layout(self, _event=None):
+        self.config["cabinet_layout"] = self.layout_choice.get()
+        if self.demo and not self.demo.physical:
+            self.demo = Demo(self.config["lights"], time.monotonic(), solo=self.effective_layout() == "Solo")
+        self.persist()
 
     def show_page(self):
         for page in self.pages.values():
@@ -376,12 +366,18 @@ class App:
         if (self.stream or self.pending) and bridge != self.config["bridge"]:
             self.fail("Stop Hue before changing the bridge.")
             return
+        if bridge != self.config["bridge"]:
+            self.config["area"] = ""
+            self.config["area_cache"] = {}
+            self.areas = []
+            self.show_areas()
+            self.hue_status.set("Hue: select an area after pairing")
         self.config.update(mame=exe, host=host, bridge=bridge, overlay=self.overlay.get())
         self.session.host = host
         self.persist()
         self.scan()
 
-    def scan(self, refresh_bridge=False):
+    def scan(self):
         exe = self.config["mame"]
         if not exe:
             self.mame_status.set("MAME: choose an executable in Setup")
@@ -397,8 +393,6 @@ class App:
             selection = next((name for name, key in self.catalog.items() if key == self.config["game"]), "")
             self.game.set(selection or next(iter(self.catalog), ""))
             self.mame_status.set(f"MAME: {len(result)} DDR / Dancing Stage sets found")
-            if refresh_bridge and self.credentials.get("host") == self.config["bridge"]:
-                self.refresh_areas()
 
         self.submit(lambda: mame.catalog(exe), show_games)
 
@@ -453,6 +447,12 @@ class App:
             return hue.Bridge.pair(host)
 
         def paired(keys):
+            previous_host = self.config["bridge"]
+            if previous_host and previous_host != keys["host"]:
+                self.config["area"] = ""
+                self.config["area_cache"] = {}
+                self.areas = []
+                self.show_areas()
             self.credentials = keys
             self.config["bridge"] = keys["host"]
             self.fields["bridge"].set(keys["host"])
@@ -463,25 +463,57 @@ class App:
         if self.submit(task, paired):
             self.hue_status.set("Hue: checking pairing")
 
-    def refresh_areas(self):
+    def restore_bridge(self):
+        if self.closing:
+            return
+        if self.pending:
+            self.root.after(150, self.restore_bridge)
+        else:
+            self.refresh_areas(background=True)
+
+    def show_areas(self):
+        self.area_picker["values"] = [item.name for item in self.areas]
+        index = next((i for i, area in enumerate(self.areas) if area.id == self.config["area"]), -1)
+        if index >= 0:
+            self.area_picker.current(index)
+        else:
+            self.area_name.set("")
+
+    def refresh_areas(self, *, background=False):
         try:
             bridge = self.bridge()
         except ValueError as error:
-            self.fail(error)
+            if not background:
+                self.fail(error)
             return
 
-        def refresh(areas):
-            self.areas = areas
-            self.area_picker["values"] = [item.name for item in areas]
-            index = next((i for i, item in enumerate(areas) if item.id == self.config["area"]), -1)
-            if index >= 0:
-                self.area_picker.current(index)
-                self.migrate_lights(areas[index])
-            else:
-                self.area_name.set("")
-            self.hue_status.set(f"Hue: bridge authenticated, {len(areas)} Entertainment area(s)")
+        def fetch():
+            try:
+                return bridge.areas()
+            except Exception:
+                if background:
+                    return None
+                raise
 
-        self.submit(bridge.areas, refresh)
+        def refresh(areas):
+            if bridge.host != self.fields["bridge"].get().strip():
+                return
+            if areas is None:
+                self.hue_status.set("Hue: bridge offline | saved areas retained" if self.areas else "Hue: bridge unavailable")
+                return
+            self.areas = areas
+            self.config["area_cache"] = hue.cache_areas(bridge.host, areas)
+            self.show_areas()
+            area = self.selected_area()
+            if area:
+                self.migrate_lights(area)
+            self.persist()
+            status = f"Hue: {area.name} | bridge authenticated" if area else f"Hue: {len(areas)} Entertainment areas found"
+            if self.stream:
+                status += " | streaming"
+            self.hue_status.set(status)
+
+        self.submit(fetch, refresh)
 
     def selected_area(self):
         return next((area for area in self.areas if area.id == self.config["area"]), None)
@@ -497,6 +529,7 @@ class App:
             return
         area = self.areas[index]
         self.config["area"] = area.id
+        self.hue_status.set(f"Hue: {area.name} selected")
         self.migrate_lights(area)
         self.persist()
 
@@ -541,6 +574,7 @@ class App:
         else:
             data = existing[index]
         dialog = tk.Toplevel(self.root)
+        dialog.configure(bg=ui_theme.BG)
         dialog.title("Light assignment")
         dialog.transient(self.root)
         dialog.grab_set()
@@ -639,7 +673,8 @@ class App:
         def streaming(stream):
             self.stream = stream
             if test:
-                self.demo = Demo(self.config["lights"], time.monotonic(), physical=True)
+                self.demo = Demo(self.config["lights"], time.monotonic(), physical=True,
+                                 solo=self.effective_layout() == "Solo")
                 self.test_label.set("Stop Hue test")
                 self.hue_status.set("Hue: live lighting test")
             else:
@@ -687,7 +722,7 @@ class App:
         if self.demo:
             self.clear_demo()
         else:
-            self.demo = Demo(self.config["lights"], time.monotonic())
+            self.demo = Demo(self.config["lights"], time.monotonic(), solo=self.effective_layout() == "Solo")
             self.demo_label.set("Stop Demo")
 
     def demo_frame(self, now):
@@ -726,6 +761,9 @@ class App:
         return self.session.remote
 
     def update_preview(self, colors):
+        layout = self.effective_layout()
+        self.cabinet.set_layout(layout)
+        self.layout_status.set("Single stage / six panels" if layout == "Solo" else "Two stages / four panels each")
         self.cabinet.update_signals(self.live)
         sync_rows(self.outputs, [(name, name, (value,)) for name, value in sorted(self.live.items())])
         rows = []
@@ -831,8 +869,16 @@ def main():
             app.update_preview({})
             root.update_idletasks()
             assert len(app.outputs.get_children()) == len(samples) > 10
-            assert app.cabinet.canvas.coords(app.cabinet.lamps["P1 up"][0])[1] > 312
-            assert app.cabinet.canvas.coords(app.cabinet.lamps["Top neon"][0])[1] < 106
+            assert app.cabinet.canvas.coords(app.cabinet.lamps["P1 up"][0])[1] > app.cabinet.canvas.coords(app.cabinet.lamps["P1 Start"][0])[1]
+            assert app.cabinet.canvas.coords(app.cabinet.lamps["Top neon"][0])[1] < app.cabinet.canvas.coords(app.cabinet.lamps["P1 Start"][0])[1]
+            room = hue.Area("area-a", "Saved DDR", (hue.Channel(2, "speaker:0", "Speaker"),))
+            app.config.update(bridge="192.0.2.3", area=room.id, area_cache=hue.cache_areas("192.0.2.3", [room]))
+            app.areas = hue.saved_areas(app.config["area_cache"], app.config["bridge"])
+            app.show_areas()
+            assert app.area_name.get() == "Saved DDR" and app.selected_area() == room
+            app.layout_choice.set("Solo")
+            app.update_preview({})
+            assert "P1 up-left" in app.cabinet.lamps and "P2 up" not in app.cabinet.lamps
             print("Tk window, cabinet positions and virtual outputs passed.")
         except Exception:
             app.close()

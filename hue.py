@@ -183,13 +183,18 @@ def import_legacy(executable, host, legacy_settings=None):
         keys_path = legacy_settings
     xml = ElementTree.parse(keys_path)
     ns = {"p": "http://schemas.microsoft.com/powershell/2004/04"}
-    keys = {}
+    keys = {
+        item.attrib["N"]: decrypt(item.text)
+        for item in xml.findall(".//p:MS/p:SS", ns) if "N" in item.attrib
+    }
     for entry in xml.findall(".//p:En", ns):
         key = entry.find("p:S", ns)
         if key is not None:
             encrypted = entry.find("p:SS", ns)
             keys[key.text] = decrypt(encrypted.text) if encrypted is not None else (
                 next((item.text for item in entry if item is not key), None))
+    if not keys.get("App") or not keys.get("Client"):
+        raise ValueError("Missing prior Hue pairing. Use the Windows account that paired DDR Hue.")
     pin = keys.get("Pin")
     if pin and pin.startswith("sha256//"):
         import base64

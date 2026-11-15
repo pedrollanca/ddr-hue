@@ -1,6 +1,7 @@
 """MAME catalog, output capture, and cabinet-independent signal bindings."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 SNAPSHOT = Path(__file__).with_name("Snapshot.lua")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SET_NAME = re.compile(r"[a-zA-Z0-9_]+")
-TITLE = re.compile(r'(\w+)\s+"((?:Dance Dance Revolution|Dancing Stage|DDRMAX)[^"]+)"')
+TITLE = re.compile(r'(\w+)\s+"((?:Dance Dance Revolution|Dancing Stage|DDRMAX)[^"]*)"')
 SIGNALS = {
     "Marquee left": (("halogen 1",), ("body left high", "body left low")),
     "Marquee right": (("halogen 2",), ("body right high", "body right low")),

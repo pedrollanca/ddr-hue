@@ -11,15 +11,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
-from controller_profiles import profile_directory
-from controller_editor import ControllerEditor
-from cabinet_view import Cabinet, LAYOUTS, cabinet_layout
-import hue
-import ui_theme
-from lighting_demo import Demo, ManualTest, colors_for_step
-import mame
-from settings import (DEFAULTS, MODES, DATA_DIR, PAIRING_FILE, SETTINGS_FILE,
+from ddr_hue import hue
+from ddr_hue.lighting_demo import Demo, ManualTest, colors_for_step
+from ddr_hue.mame import core as mame
+from ddr_hue.mame.cabinets import LAYOUTS, cabinet_layout
+from ddr_hue.mame.controller_profiles import profile_directory
+from ddr_hue.settings import (DEFAULTS, MODES, DATA_DIR, PAIRING_FILE, SETTINGS_FILE,
                       light_rgb, load, new_light, save, validate_light)
+from ddr_hue.ui import theme as ui_theme
+from ddr_hue.ui.cabinet_view import Cabinet
+from ddr_hue.ui.controller_editor import ControllerEditor
 
 
 class MameSession:
@@ -961,7 +962,3 @@ def main():
             raise
         root.after(100, app.close)
     root.mainloop()
-
-
-if __name__ == "__main__":
-    main()

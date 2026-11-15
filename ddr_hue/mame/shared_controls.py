@@ -2,6 +2,7 @@
 import os
 import queue
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -15,8 +16,8 @@ def guided_actions(solo=False):
 
 JOY_TOKEN = re.compile(r"JOYCODE_(\d+)_([A-Z0-9_]+)")
 KEY_TOKEN = re.compile(r"KEYCODE_[A-Z0-9_]+")
-CAPTURE = Path(__file__).with_name("CaptureInputs.lua")
-SHARED = Path(__file__).with_name("SharedInputs.lua")
+CAPTURE = Path(__file__).with_name("assets") / "CaptureInputs.lua"
+SHARED = Path(__file__).with_name("assets") / "SharedInputs.lua"
 
 
 def normalized_binding(token, devices):
@@ -52,31 +53,70 @@ def write_profiles(path, profiles):
     path.write_text("\n".join(lines), encoding="ascii")
 
 
-class Capture:
-    def __init__(self, executable, game):
-        import mame
+def capture_command(exe, directory, usage, config):
+    if re.search(r"(?m)^-background_input\s", usage):
+        background = "-background_input"
+    elif re.search(r"(?m)^-global_inputs\s", usage):
+        background = "-global_inputs"
+    else:
+        raise ValueError("This MAME build has no Windows background input option.")
+    args = [
+        str(exe), "-noreadconfig", "-video", "none", "-sound", "none", background,
+        "-joystick", "-noplugins", "-noconsole", "-output", "none", "-ui", "simple",
+        "-nowriteconfig", "-noautosave", "-pluginspath", str(directory),
+        "-rompath", str(directory / "roms"), "-cfg_directory", str(directory / "cfg"),
+        "-nvram_directory", str(directory / "nvram"), "-inipath", str(directory),
+    ]
+    options = {"joystickprovider", "keyboardprovider", "joystick_map", "joystick_deadzone",
+               "joystick_saturation", "joystick_threshold", "steadykey", "multikeyboard"}
+    for line in config.splitlines():
+        entry = line.split(maxsplit=1)
+        if len(entry) != 2 or entry[0] not in options:
+            continue
+        key, value = entry[0], entry[1].strip().strip('"')
+        if key in {"steadykey", "multikeyboard"}:
+            args.append(("-" if value == "1" else "-no") + key)
+        elif value:
+            args += ["-" + key, value]
+    return args
 
-        if not mame.SET_NAME.fullmatch(game):
-            raise ValueError("Select a DDR game for the capture window.")
+
+class Capture:
+    def __init__(self, executable, game=""):
+        from ddr_hue.mame import core as mame
+
+        if game and not mame.SET_NAME.fullmatch(game):
+            raise ValueError("Invalid MAME game name.")
         exe = Path(executable).resolve(strict=True)
         self.folder = tempfile.TemporaryDirectory(prefix="ddr-hue-capture-")
         self.directory = Path(self.folder.name)
         self.events = queue.SimpleQueue()
+        self.focused = False
         env = dict(os.environ, DDR_CAPTURE_DIR=str(self.directory))
         try:
-            self.process = subprocess.Popen([
-                str(exe), game, "-joystick", "-window", "-nomaximize", "-resolution", "640x480",
-                "-skip_gameinfo", "-noautosave", "-nowriteconfig", "-sound", "none",
-                "-output", "none", "-cfg_directory", str(self.directory / "cfg"),
-                "-nvram_directory", str(self.directory / "nvram"),
-                "-autoboot_script", str(CAPTURE),
-            ], cwd=exe.parent, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                creationflags=mame.NO_WINDOW)
-        except OSError:
+            usage = mame.query(exe, "-showusage")
+            config = mame.query(exe, *([game] if game else []), "-showconfig")
+            args = capture_command(exe, self.directory, usage, config)
+            shutil.copyfile(CAPTURE, self.directory / "boot.lua")
+            self.process = subprocess.Popen(
+                args, cwd=exe.parent, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                creationflags=mame.NO_WINDOW,
+            )
+        except (OSError, ValueError, subprocess.SubprocessError):
             self.folder.cleanup()
             raise
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
+
+    def set_focus(self, enabled):
+        if enabled == self.focused:
+            return
+        path = self.directory / "focused.txt"
+        if enabled:
+            path.touch()
+        else:
+            path.unlink(missing_ok=True)
+        self.focused = enabled
 
     def read(self):
         with self.process.stdout as pipe:
@@ -98,9 +138,9 @@ class Capture:
         self.process.wait()
         self.events.put(("closed",))
 
-    def arm(self, request, label, *, allow_skip=False):
+    def arm(self, request, *, allow_skip=False):
         temporary = self.directory / "request.tmp"
-        temporary.write_text(f"{request}\n{label}\n{int(allow_skip)}\n", encoding="ascii")
+        temporary.write_text(f"{request}\n{int(allow_skip)}\n", encoding="ascii")
         temporary.replace(self.directory / "request.txt")
 
     def close(self):

@@ -27,8 +27,8 @@ For a standalone MAME process, start it with **-output network** and set **MAME 
 
 ## Capture a controller once
 
-1. Plug in your joystick or USB dance pad. Choose any detected DDR game in the picker, then go to **Controllers → Capture a controller**. Choose Standard or Solo and click **Start guided capture**. DDR Hue uses MAME's own input detection so saved bindings and device IDs match what MAME actually sees.
-2. Focus the temporary MAME window once and follow the on-screen prompts. Release each input between steps. Press **F8** to skip a step. The sequence includes the arrows, optional Solo diagonals, Start, Select left/right and Coin. The window closes when the sequence finishes. Use **Manual capture** to redo an individual binding later.
+1. Plug in your joystick or USB dance pad and open **Controllers → Capture a controller**. Choose Standard or Solo and click **Start guided capture**. The capture dialog uses MAME's input detection in the background with no game loaded. If a mix is selected, capture uses its configured input provider.
+2. Follow the large prompts in DDR Hue. Capture pauses if the dialog loses focus. Release each input between steps. Use **Skip input** or **F8** to skip a step. The sequence includes the arrows, optional Solo diagonals, Start, Select left/right and Coin. Use **Manual capture** to redo an individual binding later.
 3. Save the profile with its cabinet player. The app switches to **Auto-match controllers**. When you launch a mix, it uses the saved profiles for connected device IDs, with one controller per player. If two matching profiles target the same player, the most recently edited matching joystick profile wins. Keyboard-only profiles are fallbacks. You can also explicitly choose a profile or **MAME defaults**. Earlier native profiles, if present, are labeled **(MAME config)**.
 
 The same saved directional and menu bindings apply in compatible standard DDR and Dancing Stage sets. On Solo 2000, the diagonal bindings apply to the actual six-panel fields and do not override unrelated buttons in standard cabinets. Skipped or absent controls retain MAME's existing assignments. The shared profile loads the original game configuration into a temporary copy so overrides never leak into your default MAME config. Use **MAME defaults** to make permanent per-game configuration changes.
@@ -62,11 +62,16 @@ To switch PCs, copy settings.json to keep your assignments, then update the MAME
 
 ## Development
 
+- [ddr_hue/ui](ddr_hue/ui) contains the Tk windows, theme, cabinet preview, and controller editor.
+- [ddr_hue/mame](ddr_hue/mame) contains game discovery, MAME launching, and controller setup. Its [assets](ddr_hue/mame/assets) folder contains Lua scripts and the MAME cabinet layout.
+- [ddr_hue](ddr_hue) contains Hue transport, settings, and light test behavior.
+- [tests](tests) contains the hardware-free checks.
+
 Run the hardware-free checks from the repository folder:
 
 ~~~bat
 .venv\Scripts\python.exe -m unittest discover -v
-.venv\Scripts\python.exe ddr_hue.py --smoke-test
+.venv\Scripts\python.exe -m ddr_hue --smoke-test
 ~~~
 
 See [AGENTS.md](AGENTS.md) for file responsibilities and development workflow. The repository contains no MAME executable, ROMs, disk images or credentials. A distribution license has not been selected.

@@ -3,15 +3,30 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-import mame
-from ddr_hue import App
-from shared_controls import lua_string, normalized_binding, write_profiles
+from ddr_hue.mame import core as mame
+from ddr_hue.ui.app import App
+from ddr_hue.mame.shared_controls import capture_command, lua_string, normalized_binding, write_profiles
 
 
 class SharedControlsTests(unittest.TestCase):
     def profile(self, identity="hid-device", player=1):
         return dict(id="test", name="Pad", device=identity, player=player,
                     bindings={"Up": "JOY:HAT1UP", "Up-left": "KEYCODE_A"})
+
+    def test_capture_command_has_no_game_and_preserves_input_provider(self):
+        folder = Path("isolated capture")
+        exe = Path("mame.exe")
+        config = "joystickprovider dinput\nkeyboardprovider rawinput\nmultikeyboard 0\nrompath real-roms"
+        for flag in ("-global_inputs", "-background_input"):
+            command = capture_command(exe, folder, f"{flag} description", config)
+            self.assertEqual(command[:4], [str(exe), "-noreadconfig", "-video", "none"])
+            self.assertIn(flag, command)
+            self.assertEqual(command[command.index("-joystickprovider") + 1], "dinput")
+            self.assertIn("-nomultikeyboard", command)
+            self.assertEqual(command[command.index("-rompath") + 1], str(folder / "roms"))
+            self.assertNotIn("real-roms", command)
+        with self.assertRaises(ValueError):
+            capture_command(exe, folder, "", config)
 
     def test_device_is_saved_without_transient_joystick_number(self):
         self.assertEqual(normalized_binding("JOYCODE_4_HAT1UP", {4: ("hid-device", "Pad")}),
@@ -50,8 +65,8 @@ class SharedControlsTests(unittest.TestCase):
             original.mkdir()
             (original / "ddrs2k.cfg").write_text("original", encoding="utf-8")
             profile = self.profile()
-            with patch("mame.config_directory", return_value=original):
-                with patch("mame.subprocess.Popen", return_value=Mock()) as spawn:
+            with patch("ddr_hue.mame.core.config_directory", return_value=original):
+                with patch("ddr_hue.mame.core.subprocess.Popen", return_value=Mock()) as spawn:
                     process = mame.launch(str(exe), "ddrs2k", False, shared_profiles=[profile])
             try:
                 args = spawn.call_args.args[0]

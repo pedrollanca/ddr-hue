@@ -16,6 +16,11 @@ end
 
 emu.register_start(function()
     local machine = manager.machine
+    local ui = manager.ui
+    if ui and ui.set_aggressive_input_focus then
+        -- Windows gives native focus to the Tk dialog, which owns the attached frame.
+        ui:set_aggressive_input_focus(true)
+    end
     input = machine.input
     poller = input:switch_code_poller()
     -- Stop background controller buttons from navigating the hidden system menu.

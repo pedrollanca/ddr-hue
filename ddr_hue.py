@@ -1,0 +1,660 @@
+"""Windows Tk frontend for MAME and Hue Entertainment."""
+from __future__ import annotations
+
+import argparse
+import socket
+import threading
+import time
+import tkinter as tk
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tkinter import colorchooser, filedialog, messagebox, ttk
+
+import hue
+import mame
+from settings import (DEFAULTS, MODES, DATA_DIR, PAIRING_FILE, SETTINGS_FILE,
+                      light_rgb, load, new_light, save, validate_light)
+
+
+class MameSession:
+    def __init__(self):
+        self.process = None
+        self.values = {}
+        self.last_frame = 0.0
+        self.error = ""
+        self.remote = {}
+        self.network_status = "Waiting for MAME"
+        self.stop = threading.Event()
+        self.host = "127.0.0.1"
+
+    def attach(self):
+        while not self.stop.is_set():
+            host = self.host
+            try:
+                with socket.create_connection((host, 8000), timeout=1) as conn:
+                    self.network_status = f"Connected to {host}:8000"
+                    conn.settimeout(0.5)
+                    records = mame.NetworkRecords()
+                    while not self.stop.is_set() and host == self.host:
+                        try:
+                            chunk = conn.recv(8192)
+                        except TimeoutError:
+                            continue
+                        if not chunk:
+                            break
+                        records.feed(chunk)
+                        self.remote = dict(records.values)
+            except OSError:
+                pass
+            self.remote = {}
+            self.network_status = f"Waiting for {self.host}:8000"
+            self.stop.wait(0.75)
+
+    def launch(self, executable, game, overlay):
+        if self.process and self.process.poll() is None:
+            raise RuntimeError("Close the current MAME game first.")
+        self.values = {}
+        self.last_frame = 0.0
+        self.error = ""
+        process = self.process = mame.launch(executable, game, overlay)
+
+        def read_frames():
+            with process.stdout as lines:
+                for line in lines:
+                    values = mame.snapshot(line)
+                    if values is not None and process is self.process:
+                        self.values = values
+                        self.last_frame = time.monotonic()
+
+        def read_errors():
+            with process.stderr as lines:
+                for line in lines:
+                    if process is self.process and line.strip():
+                        self.error = line.decode(errors="replace").strip()
+
+        for reader in (read_frames, read_errors):
+            threading.Thread(target=reader, daemon=True).start()
+
+
+class Cabinet(ttk.Frame):
+    """Front elevation with a cabinet screen above the two dance stages."""
+    def __init__(self, parent):
+        super().__init__(parent)
+        c = self.canvas = tk.Canvas(self, width=520, height=480, bg="#121925", highlightthickness=0)
+        c.pack(fill="both", expand=True)
+        self.lamps = {}
+        c.create_rectangle(105, 24, 415, 312, fill="#253348", outline="#7690ac", width=2)
+        c.create_rectangle(151, 106, 369, 234, fill="#101721", outline="#526c88", width=2)
+        c.create_text(260, 169, text="SCREEN", fill="#9db1c6", font=("Segoe UI", 12))
+        # Physical lamp locations: header, cabinet sides, speaker bay, and floor.
+        self.lamp("Top neon", 159, 35, 361, 54, "TOP NEON")
+        self.lamp("Marquee left", 144, 63, 257, 94, "MARQUEE L")
+        self.lamp("Marquee right", 263, 63, 376, 94, "MARQUEE R")
+        for side, left, right in (("Left", 112, 144), ("Right", 376, 408)):
+            self.lamp(f"{side} cabinet high", left, 118, right, 154, "HI")
+            self.lamp(f"{side} cabinet low", left, 187, right, 223, "LO")
+        self.lamp("P1 Start", 155, 243, 229, 266, "P1 START")
+        self.lamp("P2 Start", 291, 243, 365, 266, "P2 START")
+        self.lamp("Woofer neon", 166, 276, 354, 300, "WOOFER")
+        for player, x in ((1, 100), (2, 275)):
+            c.create_rectangle(x, 328, x + 145, 459, fill="#253348", outline="#7690ac")
+            for direction, dx, dy, text in (
+                ("up", 54, 8, "UP"), ("left", 13, 46, "L"),
+                ("right", 95, 46, "R"), ("down", 54, 84, "DN"),
+            ):
+                self.lamp(f"P{player} {direction}", x + dx, 328 + dy,
+                          x + dx + 36, 360 + dy, text)
+            c.create_text(x + 72, 391, text=f"P{player}", fill="#9db1c6")
+
+    def lamp(self, name, x1, y1, x2, y2, text):
+        shape = self.canvas.create_rectangle(x1, y1, x2, y2, outline="#56708d")
+        label = self.canvas.create_text((x1 + x2) / 2, (y1 + y2) / 2, text=text,
+                                        font=("Segoe UI", 8, "bold"))
+        self.lamps[name] = (shape, label)
+
+    def update_signals(self, values):
+        for name, (shape, label) in self.lamps.items():
+            state = mame.signal(name, values)
+            self.canvas.itemconfigure(shape, fill="#55e6bd" if state else "#364962" if state is False else "#1c2737")
+            self.canvas.itemconfigure(label, fill="#101721" if state else "#d6e2ef")
+
+
+class App:
+    def __init__(self, root, *, smoke=False):
+        self.root = root
+        self.root.title("DDR Hue")
+        self.root.minsize(920, 650)
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self.config = load(SETTINGS_FILE, DEFAULTS) if not smoke else dict(DEFAULTS, lights=[], known_outputs={})
+        self.credentials = load(PAIRING_FILE) if not smoke else {}
+        self.legacy = load(DATA_DIR / "PC.json") if not smoke and not self.config.get("legacy_lights_migrated") else {}
+        for new, old in (("mame", "Exe"), ("game", "Game"), ("host", "Host"), ("overlay", "Overlay"),
+                         ("bridge", "Address"), ("area", "Area")):
+            if old in self.legacy and not SETTINGS_FILE.exists():
+                self.config[new] = self.legacy[old]
+        self.session = MameSession()
+        self.session.host = self.config["host"]
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ddr-io")
+        self.pending = None
+        self.stream = None
+        self.areas = []
+        self.live = {}
+        self.demo = False
+        self.game_id = ""
+        self.catalog = {}
+        self.catalog_exe = ""
+        self.light_rows = {}
+        self.dirty_outputs = False
+        self.closing = False
+        self.error_reported = False
+        self.health = {}
+        self.next_preview = 0.0
+        self.smoke = smoke
+        self.build()
+        if not smoke:
+            threading.Thread(target=self.session.attach, daemon=True).start()
+            if self.config["mame"]:
+                self.scan()
+        self.root.after(33, self.tick)
+
+    def build(self):
+        controls = ttk.Frame(self.root, padding=12)
+        controls.pack(fill="x")
+        self.game = tk.StringVar()
+        self.games = ttk.Combobox(controls, textvariable=self.game, state="readonly", width=66)
+        self.games.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        ttk.Button(controls, text="Scan games", command=self.scan).pack(side="left")
+        ttk.Button(controls, text="Launch MAME", command=self.launch).pack(side="left", padx=8)
+        ttk.Button(controls, text="Demo", command=self.toggle_demo).pack(side="left")
+        self.mame_status = tk.StringVar(value="MAME: choose an executable in Setup")
+        self.hue_status = tk.StringVar(value="Hue: stopped")
+        for status in (self.mame_status, self.hue_status):
+            ttk.Label(self.root, textvariable=status, padding=(12, 2)).pack(fill="x")
+        tabs = ttk.Notebook(self.root)
+        tabs.pack(fill="both", expand=True, padx=12, pady=8)
+        preview, lights, setup = (ttk.Frame(tabs, padding=10) for _ in range(3))
+        for widget, title in ((preview, "Cabinet"), (lights, "Lights"), (setup, "Setup")):
+            tabs.add(widget, text=title)
+        self.cabinet = Cabinet(preview)
+        self.cabinet.pack(side="left", fill="both", expand=True)
+        raw = ttk.Frame(preview, padding=(10, 0, 0, 0))
+        raw.pack(side="right", fill="both", expand=True)
+        self.outputs = ttk.Treeview(raw, columns=("value",), height=18)
+        self.outputs.heading("#0", text="MAME output")
+        self.outputs.heading("value", text="Value")
+        self.outputs.column("#0", width=205)
+        self.outputs.column("value", width=55, stretch=False)
+        scroll = ttk.Scrollbar(raw, orient="vertical", command=self.outputs.yview)
+        self.outputs.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.outputs.pack(fill="both", expand=True)
+
+        bar = ttk.Frame(lights)
+        bar.pack(fill="x", pady=(0, 8))
+        actions = (("Add light", self.edit_light), ("Edit", self.edit_selected),
+                   ("Remove", self.remove_light), ("Start Hue", self.start_hue),
+                   ("Stop Hue", self.stop_hue), ("Check lights", self.check_lights))
+        for text, action in actions:
+            ttk.Button(bar, text=text, command=action).pack(side="left", padx=(0, 7))
+        self.light_list = ttk.Treeview(lights, columns=("signals", "state"), selectmode="browse")
+        for key, title, width in (("#0", "Light", 200), ("signals", "Assigned MAME signals", 350),
+                                  ("state", "Bridge / preview", 220)):
+            self.light_list.heading(key, text=title)
+            self.light_list.column(key, width=width)
+        self.light_list.pack(fill="both", expand=True)
+
+        self.fields = {name: tk.StringVar(value=self.config[name]) for name in ("mame", "host", "bridge")}
+        self.overlay = tk.BooleanVar(value=self.config["overlay"])
+        items = (("MAME executable", "mame"), ("MAME network host", "host"), ("Hue Bridge IPv4", "bridge"))
+        for row, (label, name) in enumerate(items):
+            ttk.Label(setup, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=7)
+            ttk.Entry(setup, textvariable=self.fields[name], width=65).grid(row=row, column=1, sticky="ew")
+        ttk.Button(setup, text="Browse", command=self.browse).grid(row=0, column=2, padx=8)
+        ttk.Checkbutton(setup, text="Show the MAME cabinet overlay when installed",
+                        variable=self.overlay).grid(row=3, column=1, sticky="w", pady=5)
+        setup_buttons = ttk.Frame(setup)
+        setup_buttons.grid(row=4, column=1, sticky="w", pady=8)
+        for text, action in (("Save setup", self.save_setup), ("Pair bridge", self.pair_bridge),
+                             ("Use previous DDR pairing", self.reuse_pairing), ("Refresh areas", self.refresh_areas)):
+            ttk.Button(setup_buttons, text=text, command=action).pack(side="left", padx=(0, 6))
+        ttk.Label(setup, text="Entertainment area").grid(row=5, column=0, sticky="w")
+        self.area_name = tk.StringVar()
+        self.area_picker = ttk.Combobox(setup, textvariable=self.area_name, state="readonly")
+        self.area_picker.grid(row=5, column=1, sticky="ew")
+        self.area_picker.bind("<<ComboboxSelected>>", self.select_area)
+        ttk.Label(setup, wraplength=690, text=(
+            "For a new pairing, press the bridge button before clicking Pair bridge. In the Hue app, "
+            "open Settings > Entertainment areas, add your lights to one area, then refresh here."
+        )).grid(row=6, column=1, sticky="w", pady=12)
+        setup.columnconfigure(1, weight=1)
+
+    def fail(self, error):
+        messagebox.showerror("DDR Hue", str(error), parent=self.root)
+
+    def submit(self, task, done):
+        if self.pending or self.closing:
+            return False
+        self.pending = self.worker.submit(task), done
+        return True
+
+    def persist(self):
+        save(SETTINGS_FILE, self.config)
+        self.dirty_outputs = False
+
+    def browse(self):
+        path = filedialog.askopenfilename(parent=self.root, filetypes=[("Executable", "*.exe")])
+        if path:
+            self.fields["mame"].set(path)
+            self.save_setup()
+
+    def save_setup(self):
+        exe = self.fields["mame"].get().strip()
+        if exe and not Path(exe).is_file():
+            self.fail("Choose your MAME executable.")
+            return
+        host = self.fields["host"].get().strip() or "127.0.0.1"
+        bridge = self.fields["bridge"].get().strip()
+        if (self.stream or self.pending) and bridge != self.config["bridge"]:
+            self.fail("Stop Hue before changing the bridge.")
+            return
+        self.config.update(mame=exe, host=host, bridge=bridge, overlay=self.overlay.get())
+        self.session.host = host
+        self.persist()
+        self.scan()
+
+    def scan(self, refresh_bridge=False):
+        exe = self.config["mame"]
+        if not exe:
+            self.mame_status.set("MAME: choose an executable in Setup")
+            return
+
+        def show_games(result):
+            if exe != self.config["mame"]:
+                self.scan()
+                return
+            self.catalog_exe = exe
+            self.catalog = {f"{title} [{key}]": key for key, title in result}
+            self.games["values"] = list(self.catalog)
+            selection = next((name for name, key in self.catalog.items() if key == self.config["game"]), "")
+            self.game.set(selection or next(iter(self.catalog), ""))
+            self.mame_status.set(f"MAME: {len(result)} DDR / Dancing Stage sets found")
+            if refresh_bridge and self.credentials.get("host") == self.config["bridge"]:
+                self.refresh_areas()
+
+        self.submit(lambda: mame.catalog(exe), show_games)
+
+    def launch(self):
+        selected = self.catalog.get(self.game.get())
+        if not selected or self.catalog_exe != self.config["mame"]:
+            self.fail("Scan games and choose a DDR version first.")
+            return
+        try:
+            self.session.launch(self.config["mame"], selected, self.config["overlay"])
+        except (OSError, ValueError, RuntimeError) as error:
+            self.fail(error)
+            return
+        self.demo = False
+        self.game_id = self.config["game"] = selected
+        self.error_reported = False
+        self.persist()
+
+    def bridge(self):
+        if not self.credentials or self.credentials.get("host") != self.fields["bridge"].get().strip():
+            raise ValueError("Pair this bridge or use the previous DDR pairing in Setup.")
+        return hue.Bridge(self.credentials["host"], self.credentials)
+
+    def pair_bridge(self):
+        self.change_pairing(False)
+
+    def reuse_pairing(self):
+        self.change_pairing(True)
+
+    def change_pairing(self, legacy):
+        if self.stream:
+            self.fail("Stop Hue before changing the pairing.")
+            return
+        host = self.fields["bridge"].get().strip()
+        exe = self.fields["mame"].get().strip()
+        if legacy and not exe:
+            self.fail("Choose the MAME executable from the original DDR installation first.")
+            return
+
+        def task():
+            if legacy:
+                return hue.import_legacy(exe, host, DATA_DIR / "Pairing.xml")
+            return hue.Bridge.pair(host)
+
+        def paired(keys):
+            self.credentials = keys
+            self.config["bridge"] = keys["host"]
+            self.fields["bridge"].set(keys["host"])
+            save(PAIRING_FILE, keys)
+            self.persist()
+            self.refresh_areas()
+
+        if self.submit(task, paired):
+            self.hue_status.set("Hue: checking pairing")
+
+    def refresh_areas(self):
+        try:
+            bridge = self.bridge()
+        except ValueError as error:
+            self.fail(error)
+            return
+
+        def refresh(areas):
+            self.areas = areas
+            self.area_picker["values"] = [item.name for item in areas]
+            index = next((i for i, item in enumerate(areas) if item.id == self.config["area"]), -1)
+            if index >= 0:
+                self.area_picker.current(index)
+                self.migrate_lights(areas[index])
+            else:
+                self.area_name.set("")
+            self.hue_status.set(f"Hue: bridge authenticated, {len(areas)} Entertainment area(s)")
+
+        self.submit(bridge.areas, refresh)
+
+    def selected_area(self):
+        return next((area for area in self.areas if area.id == self.config["area"]), None)
+
+    def select_area(self, _event=None):
+        index = self.area_picker.current()
+        if index < 0:
+            return
+        if self.stream:
+            self.fail("Stop Hue before changing the area.")
+            current = self.selected_area()
+            self.area_name.set(current.name if current else "")
+            return
+        area = self.areas[index]
+        self.config["area"] = area.id
+        self.migrate_lights(area)
+        self.persist()
+
+    def migrate_lights(self, area):
+        if self.config["lights"] or area.id != self.legacy.get("Area"):
+            return
+        for old, preset in (("Marquee", "Marquee"), ("Neon", "Blend")):
+            rid = self.legacy.get(old)
+            channel = next((ch for ch in area.channels if ch.target == f"{rid}:0"), None)
+            if channel:
+                light = new_light(channel.target, self.legacy.get(old + "Name", channel.name), preset)
+                self.config["lights"].append(light)
+        self.persist()
+        self.legacy = {}
+
+    def selected_light(self):
+        selection = self.light_list.selection()
+        return int(selection[0]) if selection else None
+
+    def edit_selected(self):
+        index = self.selected_light()
+        if index is not None:
+            self.edit_light(index)
+
+    def edit_light(self, index=None):
+        if self.stream:
+            self.fail("Stop Hue before editing light assignments.")
+            return
+        area = self.selected_area()
+        if area is None:
+            self.fail("In Setup, refresh Entertainment areas and choose one first.")
+            return
+        existing = self.config["lights"]
+        used = {light["target"] for i, light in enumerate(existing) if i != index}
+        targets = {ch.name: ch.target for ch in area.channels if ch.target not in used}
+        if not targets:
+            self.fail("Add another compatible light to the Hue Entertainment area and refresh.")
+            return
+        if index is None:
+            preset = "Marquee" if not existing else "Blend" if len(existing) == 1 else "Single"
+            data = new_light(name="", preset=preset)
+        else:
+            data = existing[index]
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Light assignment")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        frame = ttk.Frame(dialog, padding=14)
+        frame.pack(fill="both", expand=True)
+        values = {key: tk.StringVar(value=value) for key, value in data.items()}
+        values["target"].set(next((name for name, key in targets.items() if key == data["target"]), ""))
+        if not values["target"].get() and index is None:
+            values["target"].set(next(iter(targets)))
+        known = set(self.session.remote if not self.demo else {})
+        if not self.demo:
+            known.update(self.live)
+        game_id = self.catalog.get(self.game.get(), "")
+        known.update(self.config["known_outputs"].get(game_id, ()))
+        known.update(self.config["known_outputs"].get(self.game_id, ()))
+        signals = ("", *mame.SIGNALS, *(f"Raw: {name}" for name in sorted(known, key=str.casefold)))
+        fields = (("Hue channel", "target", tuple(targets)), ("Label", "name", None),
+                  ("Behavior", "mode", MODES), ("First signal", "first", signals),
+                  ("Second signal", "second", signals), ("First color", "color_a", None),
+                  ("First level %", "level_a", None), ("Second color", "color_b", None),
+                  ("Second level %", "level_b", None))
+        for row, (label, key, choices) in enumerate(fields):
+            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=4, padx=(0, 12))
+            if choices is not None:
+                field = ttk.Combobox(frame, textvariable=values[key], values=choices, state="readonly", width=45)
+            else:
+                field = ttk.Entry(frame, textvariable=values[key], width=47)
+            field.grid(row=row, column=1, sticky="ew")
+            if key.startswith("color"):
+                def pick(variable=values[key]):
+                    color = colorchooser.askcolor(variable.get(), parent=dialog)[1]
+                    if color:
+                        variable.set(color)
+                ttk.Button(frame, text="Pick", command=pick).grid(row=row, column=2, padx=6)
+
+        def apply():
+            item = {key: value.get().strip() for key, value in values.items()}
+            try:
+                if item["target"] not in targets:
+                    raise ValueError("Choose a Hue channel.")
+                if not item["first"] and not (item["second"] and item["mode"] != "Single"):
+                    raise ValueError("Choose a MAME signal for this light.")
+                item["target"] = targets[item["target"]]
+                item["name"] = item["name"] or "Light"
+                item["level_a"], item["level_b"] = int(item["level_a"]), int(item["level_b"])
+                validate_light(item)
+                updated = list(existing)
+                if index is None:
+                    updated.append(item)
+                else:
+                    updated[index] = item
+                self.config["lights"] = updated
+                self.persist()
+            except (ValueError, OSError) as error:
+                messagebox.showerror("Light assignment", str(error), parent=dialog)
+                return
+            dialog.destroy()
+
+        ttk.Label(frame, wraplength=400, text=(
+            "Named signals adapt to the active cabinet. Raw signals use the exact MAME output. "
+            "In Marquee mode, the first and second levels are the one-input and two-input brightness."
+        )).grid(row=len(fields), columnspan=3, sticky="w", pady=8)
+        ttk.Button(frame, text="Save light", command=apply).grid(row=len(fields) + 1, column=1, sticky="e")
+
+    def remove_light(self):
+        if self.stream:
+            self.fail("Stop Hue before editing light assignments.")
+            return
+        index = self.selected_light()
+        if index is not None and messagebox.askyesno("Remove light", "Remove this light assignment?", parent=self.root):
+            del self.config["lights"][index]
+            self.persist()
+
+    def start_hue(self):
+        if self.stream or self.demo or self.pending:
+            return
+        try:
+            bridge = self.bridge()
+            if not self.config["area"]:
+                raise ValueError("Select an Entertainment area in Setup.")
+            area = self.config["area"]
+            targets = {light["target"] for light in self.config["lights"]}
+            if not targets:
+                raise ValueError("Add a light assignment first.")
+        except ValueError as error:
+            self.fail(error)
+            return
+
+        def streaming(stream):
+            self.stream = stream
+            self.hue_status.set("Hue: Entertainment stream connected")
+
+        if self.submit(lambda: hue.Stream(bridge, area, targets), streaming):
+            self.hue_status.set("Hue: opening Entertainment stream")
+
+    def stop_hue(self):
+        if self.stream and not self.pending:
+            stream, self.stream = self.stream, None
+            if self.submit(stream.stop, lambda _: self.hue_status.set("Hue: stopped")):
+                self.hue_status.set("Hue: stopping")
+
+    def check_lights(self):
+        try:
+            bridge = self.bridge()
+        except ValueError as error:
+            self.fail(error)
+            return
+
+        def update(state):
+            self.health = state
+            self.hue_status.set("Hue: bridge authenticated" +
+                                (" | Entertainment stream connected" if self.stream else ""))
+
+        self.submit(bridge.health, update)
+
+    def toggle_demo(self):
+        if self.stream or self.pending:
+            return
+        self.demo = not self.demo
+
+    def current_outputs(self):
+        now = time.monotonic()
+        if self.demo:
+            step = int(now * 2)
+            self.mame_status.set("MAME: demo preview")
+            return {aliases[0][0]: int((step + i) % 5 < 2)
+                    for i, aliases in enumerate(mame.SIGNALS.values())}
+        process = self.session.process
+        if process and process.poll() is None:
+            if now - self.session.last_frame < 1:
+                values = self.session.values
+                self.mame_status.set(f"MAME: {self.game_id} | {len(values)} output(s)")
+                cached = self.config["known_outputs"].get(self.game_id, [])
+                if not values.keys() <= set(cached):
+                    self.config["known_outputs"][self.game_id] = sorted(set(cached) | values.keys())
+                    self.dirty_outputs = True
+                return values
+            self.mame_status.set(f"MAME: {self.game_id} | waiting for snapshots")
+            return {}
+        if self.dirty_outputs:
+            self.persist()
+        if process and process.returncode and not self.error_reported:
+            self.error_reported = True
+            self.fail(self.session.error or f"MAME exited with status {process.returncode}.")
+        self.mame_status.set("MAME: " + self.session.network_status)
+        return self.session.remote
+
+    def update_preview(self, colors):
+        self.cabinet.update_signals(self.live)
+        sync_rows(self.outputs, [(name, name, (value,)) for name, value in sorted(self.live.items())])
+        rows = []
+        for index, light in enumerate(self.config["lights"]):
+            rgb = colors[light["target"]]
+            text = " / ".join(filter(None, (light["first"], light["second"])))
+            service = light["target"].split(":", 1)[0]
+            status = self.health.get(service, "streaming" if self.stream else "preview")
+            rows.append((str(index), light["name"], (text, f"{status} | #{bytes(rgb).hex().upper()}")))
+        sync_rows(self.light_list, rows)
+
+    def tick(self):
+        if self.closing:
+            return
+        try:
+            if self.pending and self.pending[0].done():
+                future, done = self.pending
+                self.pending = None
+                try:
+                    done(future.result())
+                except Exception as error:
+                    self.hue_status.set("Hue / MAME request failed")
+                    self.fail(error)
+            self.live = self.current_outputs()
+            colors = {light["target"]: light_rgb(light, self.live) for light in self.config["lights"]}
+            if self.stream:
+                if self.stream.connected:
+                    self.stream.send(colors)
+                else:
+                    self.stop_hue()
+            now = time.monotonic()
+            if now >= self.next_preview:
+                self.update_preview(colors)
+                self.next_preview = now + 0.10
+        finally:
+            self.root.after(33, self.tick)
+
+    def close(self):
+        self.closing = True
+        self.session.stop.set()
+        if self.dirty_outputs:
+            self.persist()
+        stream, pending = self.stream, self.pending
+        if stream:
+            self.worker.submit(stream.stop)
+        elif pending:
+            def close_result(future):
+                if not future.cancelled() and not future.exception():
+                    result = future.result()
+                    if isinstance(result, hue.Stream):
+                        try:
+                            result.stop()
+                        except (OSError, RuntimeError):
+                            pass
+            pending[0].add_done_callback(close_result)
+        self.worker.shutdown(wait=False)
+        self.root.destroy()
+
+
+def sync_rows(tree, rows):
+    existing = set(tree.get_children())
+    for key, label, values in rows:
+        if key in existing:
+            tree.item(key, text=label, values=values)
+            existing.remove(key)
+        else:
+            tree.insert("", "end", iid=key, text=label, values=values)
+    if existing:
+        tree.delete(*existing)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--smoke-test", action="store_true")
+    args = parser.parse_args()
+    root = tk.Tk()
+    app = App(root, smoke=args.smoke_test)
+    if args.smoke_test:
+        try:
+            app.demo = True
+            samples = app.current_outputs()
+            app.live = samples
+            app.update_preview({})
+            root.update_idletasks()
+            assert len(app.outputs.get_children()) == len(samples) > 10
+            assert app.cabinet.canvas.coords(app.cabinet.lamps["P1 up"][0])[1] > 312
+            assert app.cabinet.canvas.coords(app.cabinet.lamps["Top neon"][0])[1] < 106
+            print("Tk window, cabinet positions and virtual outputs passed.")
+        except Exception:
+            app.close()
+            raise
+        root.after(100, app.close)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

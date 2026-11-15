@@ -24,3 +24,11 @@ nvram/
 cfg/
 sta/
 work/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+settings.json
+pairing.json
+.python/

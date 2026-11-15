@@ -44,6 +44,9 @@ class SharedControlsTests(unittest.TestCase):
         self.assertEqual(command[command.index("-joystickprovider") + 1], "winhybrid")
         self.assertEqual(command[command.index("-keyboardprovider") + 1], "dinput")
         self.assertNotIn("rawinput", command)
+        self.assertIn("-window", command)
+        self.assertIn("-nomouse", command)
+        self.assertIn("-nolightgun", command)
 
     def test_direction_alternatives_are_optional_and_only_affect_arrows(self):
         standard = guided_bindings()

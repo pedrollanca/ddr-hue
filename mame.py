@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 SNAPSHOT = Path(__file__).with_name("Snapshot.lua")
@@ -75,7 +76,7 @@ def catalog(executable: str) -> list[tuple[str, str]]:
     return sorted(games, key=lambda entry: entry[1].casefold())
 
 
-def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = None) -> subprocess.Popen:
+def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = None, shared_profiles=()) -> subprocess.Popen:
     if not SET_NAME.fullmatch(game):
         raise ValueError("Choose a valid MAME game.")
     exe = Path(executable).resolve(strict=True)
@@ -88,8 +89,32 @@ def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = 
         args += ["-cfg_directory", str(profile), "-joystick"]
     if overlay:
         args += ["-view", "DDR System 573 Cabinet Lighting"]
-    return subprocess.Popen(args, cwd=exe.parent, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+    env = None
+    folder = None
+    try:
+        if shared_profiles:
+            if profile is not None:
+                raise ValueError("Choose a shared controller or a legacy MAME profile.")
+            from controller_profiles import seed_profile
+            from shared_controls import SHARED, write_profiles
+
+            folder = tempfile.TemporaryDirectory(prefix="ddr-hue-inputs-")
+            temporary_cfg = Path(folder.name) / "cfg"
+            seed_profile(temporary_cfg, config_directory(exe, game), game)
+            args += ["-cfg_directory", str(temporary_cfg), "-nowriteconfig"]
+            shared = Path(folder.name) / "profiles.lua"
+            write_profiles(shared, shared_profiles)
+            env = dict(os.environ, DDR_INPUT_SCRIPT=str(SHARED), DDR_SHARED_INPUTS=str(shared))
+            if "-joystick" not in args:
+                args.append("-joystick")
+        process = subprocess.Popen(args, cwd=exe.parent, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, creationflags=NO_WINDOW, env=env)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        if folder:
+            folder.cleanup()
+        raise
+    process.ddr_input_folder = folder
+    return process
 
 
 def snapshot(line: bytes) -> dict[str, int] | None:

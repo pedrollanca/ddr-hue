@@ -178,10 +178,14 @@ class App:
         self.test_label = tk.StringVar(value="Test Hue lights")
         ttk.Button(controls, textvariable=self.demo_label, command=self.toggle_demo).pack(side="left")
         ttk.Button(controls, textvariable=self.test_label, command=self.toggle_hue_test).pack(side="left", padx=(8, 0))
+        status_row = ttk.Frame(self.root)
+        status_row.pack(fill="x", padx=16)
+        self.live_hue_label = tk.StringVar(value="Start live Hue")
+        ttk.Button(status_row, textvariable=self.live_hue_label, command=self.toggle_live_hue).pack(side="right")
         self.mame_status = tk.StringVar(value="MAME: choose an executable in Setup")
         self.hue_status = tk.StringVar(value="Hue: saved area available" if self.selected_area() else "Hue: stopped")
         for status in (self.mame_status, self.hue_status):
-            ttk.Label(self.root, textvariable=status, padding=(16, 2), style="Muted.TLabel").pack(fill="x")
+            ttk.Label(status_row, textvariable=status, padding=(0, 2), style="Muted.TLabel").pack(fill="x")
         area = ttk.Frame(self.root)
         area.pack(fill="both", expand=True, padx=12, pady=8)
         preview, lights, controls_tab, setup = (ttk.Frame(area, padding=10) for _ in range(4))
@@ -723,6 +727,7 @@ class App:
                 self.test_label.set("Stop Hue test")
                 self.hue_status.set("Hue: live lighting test")
             else:
+                self.live_hue_label.set("Stop live Hue")
                 self.hue_status.set("Hue: Entertainment stream connected")
 
         if self.submit(lambda: hue.Stream(bridge, area, targets), streaming):
@@ -734,7 +739,22 @@ class App:
             if self.demo and self.demo.physical:
                 self.clear_demo()
             if self.submit(stream.stop, lambda _: self.hue_status.set(f"Hue: {reason}")):
+                self.live_hue_label.set("Start live Hue")
                 self.hue_status.set("Hue: stopping")
+
+    def toggle_live_hue(self):
+        if self.pending:
+            return
+        if self.stream and self.demo:
+            self.clear_demo()
+            self.live_hue_label.set("Stop live Hue")
+            self.hue_status.set("Hue: Entertainment stream connected")
+        elif self.stream:
+            self.stop_hue()
+        else:
+            if self.demo:
+                self.clear_demo()
+            self.start_hue()
 
     def toggle_hue_test(self):
         if isinstance(self.demo, Demo) and self.demo.physical:
@@ -829,7 +849,7 @@ class App:
                     self.config["known_outputs"][self.game_id] = sorted(set(cached) | values.keys())
                     self.dirty_outputs = True
                 return values
-            self.mame_status.set(f"MAME: {self.game_id} | waiting for snapshots")
+            self.mame_status.set(f"MAME: {self.game_id} | waiting for lamp data. Dismiss any MAME startup screen.")
             return {}
         if self.dirty_outputs:
             self.persist()

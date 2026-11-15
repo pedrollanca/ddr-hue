@@ -62,3 +62,26 @@ class ManualTestCases(unittest.TestCase):
         app.demo.toggle_channel("speaker")
         app.tick()
         app.stream.send.assert_called_once_with({"marquee": (128, 100, 74), "speaker": CHASE_COLOR})
+
+    def test_start_live_hue_switches_from_test_to_mame_signals_on_same_stream(self):
+        app = App.__new__(App)
+        app.config = {"lights": self.lights}
+        app.demo = self.manual
+        app.stream = Mock(connected=True)
+        app.pending = None
+        app.closing = False
+        app.root = Mock()
+        app.next_preview = float("inf")
+        app.live_hue_label = Mock()
+        app.hue_status = Mock()
+        app.current_outputs = Mock(return_value={"body left high": 1, "speaker": 0})
+
+        def clear_demo():
+            app.demo = None
+
+        app.clear_demo = clear_demo
+        app.toggle_live_hue()
+        app.tick()
+
+        app.current_outputs.assert_called_once()
+        app.stream.send.assert_called_once_with({"marquee": (128, 100, 74), "speaker": BLACK})

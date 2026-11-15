@@ -24,7 +24,7 @@ DDR Hue is a Windows companion for Dance Dance Revolution and Dancing Stage in M
 
 DDR Hue scans MAME's configured ROM folders and lists sets that match its DDR and Dancing Stage catalog. MAME checks the ROM and disk dependencies when it launches. In **Cabinet**, select **Auto**, **Standard** (two four-panel stages), or **Solo** (one six-panel stage). The raw output list shows which signals the running mix actually provides. Some games expose fewer lamp outputs than the diagram shows.
 
-Games launched by DDR Hue use a bundled Lua script to discover registered lamp outputs on compatible MAME builds. To attach to an independently launched instance, start it with **-output network** and configure its host in **Setup**. The local default is **127.0.0.1** on TCP port **8000**. Network attachment shows outputs as MAME sends them.
+Games launched by DDR Hue use a bundled Lua script to discover registered lamp outputs on compatible MAME builds. Dismiss any MAME startup screen to let the game begin sending lamp data. To attach to an independently launched instance, start it with **-output network** and configure its host in **Setup**. The local default is **127.0.0.1** on TCP port **8000**. Network attachment shows outputs as MAME sends them.
 
 ## Controllers
 
@@ -38,13 +38,14 @@ Standard is the default. Solo adds two diagonals. Enable **Guide: also capture a
 
 1. In the Hue app, create an **Entertainment area** with the lights you want to use.
 2. In DDR Hue **Setup**, enter the bridge's local IPv4 address. Press the bridge's link button and click **Pair bridge**, then select the Entertainment area. DDR Hue restores the saved area on startup. Use **Refresh areas** after changing the area or its lights.
-3. In **Lights**, add an assignment for each channel. Choose its cabinet signals, colors, and brightness, then click **Start Hue**. Streaming uses UDP port **2100**. Stop any other app already streaming to the area.
+3. In **Lights**, add an assignment for each channel. Choose its cabinet signals, colors, and brightness, then click **Start live Hue** beside the connection status. Streaming uses UDP port **2100**. Stop any other app already streaming to the area.
 
 The **Marquee** preset gives off, half, and full brightness for zero, one, or two active lamps. The **Blend** preset combines woofer and top neon colors. Use named signals to adapt across compatible games or **Raw** to target an exact MAME output.
 
 - **Demo** previews a repeating pattern.
 - **Test Hue lights** runs the pattern once on your assigned lights and then releases the area.
 - **Manual Hue test** lets you click cabinet lamps or check a Hue channel directly. **All off** clears the current test and **Stop manual test** releases the area.
+- **Start live Hue** switches an active light test directly to the running game.
 
 ## Settings and portability
 

@@ -1,14 +1,14 @@
 # DDR Hue
 
-<!-- STATUS BADGES START -->
-Build status and latest-release badges can be configured once the repository is on GitHub.
-<!-- STATUS BADGES END -->
-
 DDR Hue is a Windows companion for Dance Dance Revolution and Dancing Stage in MAME. It previews arcade cabinet lights, maps those signals to Philips Hue Entertainment channels, and reuses controller profiles across compatible games.
+
+<!-- STATUS BADGES START -->
+[Builds](https://github.com/pedrollanca/ddr-hue/actions) · [Releases](https://github.com/pedrollanca/ddr-hue/releases)
+<!-- STATUS BADGES END -->
 
 ## Quick start
 
-1. Download the Windows ZIP from GitHub Releases and extract it to a writable folder, or clone the source repository.
+1. Clone the source repository or download and extract the Windows ZIP when a release is available. Use a writable folder.
 2. Install [Python 3.11 or newer](https://www.python.org/downloads/windows/) with Tcl/Tk and pip. In Command Prompt, from the extracted or cloned folder, run:
 
    ~~~bat
@@ -77,4 +77,7 @@ A successful push to **main** publishes a tested Windows ZIP, SHA-256 checksum, 
 
 - Build a local ZIP with **python scripts/package_release.py**. Add **--run-number 42** to reproduce a CI build's version.
 - Check the application version with **python -m ddr_hue --version**.
-- After adding a GitHub **origin** remote, run **python scripts/configure_badges.py** and commit the README to activate its build and latest-release badges.
+
+## License
+
+DDR Hue's source code and documentation are released under the [MIT License](LICENSE). MAME and the Python dependencies are distributed separately under their own licenses. Use your own game ROMs and CHDs.

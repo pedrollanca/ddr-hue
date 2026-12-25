@@ -34,8 +34,8 @@ class PublishingTests(unittest.TestCase):
                 self.assertEqual(set(files.namelist()), {prefix + name for name in tracked[:7]})
                 self.assertEqual(files.read(prefix + VERSION), b"0.1.19\n")
                 self.assertIn(b"\r\n", files.read(prefix + "Start DDR Hue.cmd"))
-            self.assertEqual(checksum.read_text().strip(),
-                             f"{hashlib.sha256(archive.read_bytes()).hexdigest()} *{archive.name}")
+            self.assertEqual(checksum.read_bytes(),
+                             f"{hashlib.sha256(archive.read_bytes()).hexdigest()} *{archive.name}\n".encode("ascii"))
             first = archive.read_bytes()
             make_release(ROOT, Path(directory), "0.1.19", tracked)
             self.assertEqual(archive.read_bytes(), first)

@@ -24,7 +24,7 @@ def update_readme(text, slug):
     badges = (
         f"[![CI, security and packaging]({github}/actions/workflows/build.yml/badge.svg?event=push)]"
         f"({github}/actions/workflows/build.yml)\n"
-        f"[![Windows releases](https://img.shields.io/badge/Windows-releases-blue)]({github}/releases)\n"
+        f"[![Latest Windows release](https://img.shields.io/github/v/release/{slug})]({github}/releases/latest)\n"
         "[![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)"
     )
     before = text.split(BEGIN, 1)[0]

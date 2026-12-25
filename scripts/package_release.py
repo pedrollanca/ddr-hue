@@ -54,7 +54,7 @@ def make_release(root, output_dir, version, tracked):
             bundle.writestr(member, content, compress_type=ZIP_DEFLATED, compresslevel=9)
     checksum = archive.with_suffix(".zip.sha256")
     checksum.write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()} *{archive.name}\n",
-                        encoding="ascii")
+                        encoding="ascii", newline="\n")
     return archive, checksum
 
 

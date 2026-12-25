@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "philips-hue-entertainment-clientkey"
+description = "Philips Hue Entertainment client key"
+regex = '''(?i)\bclientkey\b["']?\s*[:=]\s*["']([a-f0-9]{32})["']'''
+secretGroup = 1
+keywords = ["clientkey"]

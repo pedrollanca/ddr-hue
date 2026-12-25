@@ -4,7 +4,7 @@ DDR Hue is a Windows companion for Dance Dance Revolution and Dancing Stage in M
 
 <!-- STATUS BADGES START -->
 [![CI, security and packaging](https://github.com/pedrollanca/ddr-hue/actions/workflows/build.yml/badge.svg?event=push)](https://github.com/pedrollanca/ddr-hue/actions/workflows/build.yml)
-[![Windows releases](https://img.shields.io/badge/Windows-releases-blue)](https://github.com/pedrollanca/ddr-hue/releases)
+[![Latest Windows release](https://img.shields.io/github/v/release/pedrollanca/ddr-hue)](https://github.com/pedrollanca/ddr-hue/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 <!-- STATUS BADGES END -->
 
@@ -74,6 +74,8 @@ python -m coverage report
 ## Builds and releases
 
 [GitHub Actions](.github/workflows/build.yml) runs Ruff, Bandit, a runtime dependency audit, Windows tests on Python 3.11 and 3.12, and an extracted ZIP smoke test. Checks run on pushes and pull requests, with a weekly run to catch newly disclosed vulnerabilities. The coverage check requires 50% combined statement and branch coverage. Coverage, security reports, and successful test builds are available as workflow artifacts.
+
+Actionlint and zizmor check workflow changes. Gitleaks scans Git history for credentials, including Philips Hue Entertainment client keys. Dependency review blocks pull requests that introduce high-severity vulnerabilities. Dependabot checks Python dependencies and GitHub Actions for updates weekly.
 
 To publish from the default branch, open **Actions → Checks and releases → Run workflow** and select **Publish a Windows release after all checks pass**. A successful push to **main** also publishes a release. Each release includes the tested Windows ZIP, a SHA-256 checksum, and a Markdown changelog generated from commits since the previous release tag. See [CHANGELOG.md](CHANGELOG.md) for project highlights.
 

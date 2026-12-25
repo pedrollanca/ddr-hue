@@ -30,6 +30,11 @@ def apply(root):
     style.configure("TLabel", background=BG, foreground=TEXT)
     style.configure("Muted.TLabel", foreground=MUTED)
     style.configure("Heading.TLabel", font=("Segoe UI", 11, "bold"))
+    style.configure("Launch.TFrame", background=PANEL)
+    style.configure("Launch.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 10, "bold"))
+    style.configure("LaunchStatus.TLabel", background=PANEL, foreground=MUTED)
+    style.configure("TLabelframe", background=BG, bordercolor=BORDER)
+    style.configure("TLabelframe.Label", background=BG, foreground=TEXT, font=("Segoe UI", 11, "bold"))
     style.configure("TButton", background=CONTROL, foreground=TEXT, padding=(10, 6), borderwidth=1)
     style.map("TButton", background=[("disabled", PANEL), ("pressed", BG), ("active", HOVER)],
               foreground=[("disabled", DISABLED)])

@@ -8,6 +8,14 @@ import tempfile
 from pathlib import Path
 
 SNAPSHOT = Path(__file__).with_name("assets") / "Snapshot.lua"
+FULL_CABINET_WITH_PADS = "Full cabinet (with pads)"
+ARTWORK_VIEWS = {
+    FULL_CABINET_WITH_PADS: "DDR System 573 Cabinet Lighting",
+    "Full cabinet (no pads)": "DDR System 573 Cabinet Lighting (No Pads)",
+    "Woofer + marquee": "DDR Hue Widescreen Marquee",
+    "Woofer + top neon": "DDR Hue Widescreen Neon",
+}
+ARTWORK_OUTPUT_PREFIX = "ddr_hue_overlay:"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SET_NAME = re.compile(r"[a-zA-Z0-9_]+")
 TITLE = re.compile(r'(\w+)\s+"((?:Dance Dance Revolution|Dancing Stage|DDRMAX)[^"]*)"')
@@ -80,7 +88,7 @@ def catalog(executable: str) -> list[tuple[str, str]]:
     return sorted(games, key=lambda entry: entry[1].casefold())
 
 
-def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = None, shared_profiles=()) -> subprocess.Popen:
+def launch(executable: str, game: str, overlay: bool | str, *, profile: Path | None = None, shared_profiles=()) -> subprocess.Popen:
     if not SET_NAME.fullmatch(game):
         raise ValueError("Choose a valid MAME game.")
     exe = Path(executable).resolve(strict=True)
@@ -91,9 +99,15 @@ def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = 
         if not (profile / "default.cfg").exists() or not (profile / f"{game}.cfg").exists():
             seed_profile(profile, config_directory(exe, game), game)
         args += ["-cfg_directory", str(profile), "-joystick"]
-    if overlay:
-        args += ["-view", "DDR System 573 Cabinet Lighting"]
-    env = None
+    artwork_view = ARTWORK_VIEWS.get(FULL_CABINET_WITH_PADS if overlay is True else overlay)
+    if artwork_view:
+        args += [
+            "-artpath", str(SNAPSHOT.parent),
+            "-override_artwork", "ddr_hue_widescreen",
+            "-noartwork_crop",
+            "-view0", artwork_view,
+        ]
+    env = dict(os.environ, DDR_HUE_VIEW=artwork_view) if artwork_view else None
     folder = None
     try:
         if shared_profiles:
@@ -108,7 +122,8 @@ def launch(executable: str, game: str, overlay: bool, *, profile: Path | None = 
             args += ["-cfg_directory", str(temporary_cfg), "-nowriteconfig"]
             shared = Path(folder.name) / "profiles.lua"
             write_profiles(shared, shared_profiles)
-            env = dict(os.environ, DDR_INPUT_SCRIPT=str(SHARED), DDR_SHARED_INPUTS=str(shared))
+            env = dict(env if env is not None else os.environ,
+                       DDR_INPUT_SCRIPT=str(SHARED), DDR_SHARED_INPUTS=str(shared))
             if "-joystick" not in args:
                 args.append("-joystick")
         process = subprocess.Popen(args, cwd=exe.parent, stdout=subprocess.PIPE,
@@ -150,7 +165,8 @@ class NetworkRecords:
             if text.partition("=")[0].strip().casefold() in {"mame_start", "mame_stop"}:
                 self.values.clear()
             elif match := OUTPUT_RECORD.fullmatch(text):
-                self.values[match[1]] = int(match[2])
+                if not match[1].startswith(ARTWORK_OUTPUT_PREFIX):
+                    self.values[match[1]] = int(match[2])
 
 
 def signal(name: str, values: dict[str, int]) -> bool | None:

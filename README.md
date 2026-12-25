@@ -16,15 +16,17 @@ DDR Hue is a Windows companion for Dance Dance Revolution and Dancing Stage in M
    .venv\Scripts\python.exe -m pip install -r requirements.txt
    ~~~
 
-3. Double-click **Start DDR Hue.cmd**. In **Setup**, select your existing **mame.exe**. Select an installed mix and click **Launch MAME**. Use **Scan games** after adding game files.
+3. Double-click **Start DDR Hue.cmd**. In **Connections**, select your existing **mame.exe**. Select an installed mix and click **Launch MAME**. Use **Rescan games** in Connections after adding game files.
 
-**Demo** lets you try the cabinet preview without MAME or Hue. A compatible MAME installation and your own game files are needed to play. A Hue Bridge and compatible lights are needed for physical output. Python and MAME are installed separately from the ZIP.
+**Preview demo** lets you try the cabinet preview without MAME or Hue. A compatible MAME installation and your own game files are needed to play. A Hue Bridge and compatible lights are needed for physical output. Python and MAME are installed separately from the ZIP.
 
 ## MAME and cabinet preview
 
-DDR Hue scans MAME's configured ROM folders and lists sets that match its DDR and Dancing Stage catalog. MAME checks the ROM and disk dependencies when it launches. In **Cabinet**, select **Auto**, **Standard** (two four-panel stages), or **Solo** (one six-panel stage). The raw output list shows which signals the running mix actually provides. Some games expose fewer lamp outputs than the diagram shows.
+DDR Hue scans MAME's configured ROM folders and lists sets that match its DDR and Dancing Stage catalog. MAME checks the ROM and disk dependencies when it launches. In **Cabinet & tests**, select **Auto**, **Standard** (two four-panel stages), or **Solo** (one six-panel stage). The raw output list shows which signals the running mix actually provides. Some games expose fewer lamp outputs than the diagram shows.
 
-Games launched by DDR Hue use a bundled Lua script to discover registered lamp outputs on compatible MAME builds. Dismiss any MAME startup screen to let the game begin sending lamp data. To attach to an independently launched instance, start it with **-output network** and configure its host in **Setup**. The local default is **127.0.0.1** on TCP port **8000**. Network attachment shows outputs as MAME sends them.
+Games launched by DDR Hue use a bundled Lua script to discover registered lamp outputs on compatible MAME builds. Dismiss any MAME startup screen to let the game begin sending lamp data. To attach to an independently launched instance, start it with **-output network** and configure its host in **Connections**. The local default is **127.0.0.1** on TCP port **8000**. Network attachment shows outputs as MAME sends them.
+
+In the **MAME overlay** picker, choose **Woofer + marquee** or **Woofer + top neon**, then launch the game from DDR Hue. Both widescreen views center the 4:3 game and put woofer rings in the side space. The upper lights follow the selected cabinet outputs when the game provides them. **Off** uses the normal game view. Choose **Full cabinet (with pads)** to show the player stage arrows or **Full cabinet (no pads)** to show the cabinet lights and Start buttons alone.
 
 ## Controllers
 
@@ -37,12 +39,12 @@ Standard is the default. Solo adds two diagonals. Enable **Guide: also capture a
 ## Philips Hue
 
 1. In the Hue app, create an **Entertainment area** with the lights you want to use.
-2. In DDR Hue **Setup**, enter the bridge's local IPv4 address. Press the bridge's link button and click **Pair bridge**, then select the Entertainment area. DDR Hue restores the saved area on startup. Use **Refresh areas** after changing the area or its lights.
-3. In **Lights**, add an assignment for each channel. Choose its cabinet signals, colors, and brightness, then click **Start live Hue** beside the connection status. Streaming uses UDP port **2100**. Stop any other app already streaming to the area.
+2. In DDR Hue **Connections**, enter the bridge's local IPv4 address. Press the bridge's link button and click **Pair bridge**, then select the Entertainment area. DDR Hue restores the saved area on startup. Use **Refresh areas** after changing the area or its lights.
+3. In **Hue mappings**, add an assignment for each channel. Choose its cabinet signals, colors, and brightness, then click **Start live Hue** beside **Launch MAME**. Streaming uses UDP port **2100**. Stop any other app already streaming to the area.
 
 The **Marquee** preset gives off, half, and full brightness for zero, one, or two active lamps. The **Blend** preset combines woofer and top neon colors. Use named signals to adapt across compatible games or **Raw** to target an exact MAME output.
 
-- **Demo** previews a repeating pattern.
+- **Preview demo** previews a repeating pattern.
 - **Test Hue lights** runs the pattern once on your assigned lights and then releases the area.
 - **Manual Hue test** lets you click cabinet lamps or check a Hue channel directly. **All off** clears the current test and **Stop manual test** releases the area.
 - **Start live Hue** switches an active light test directly to the running game.

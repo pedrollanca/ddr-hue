@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "ddr_hue/VERSION"
-ROOT_FILES = {"README.md", "requirements.txt", "Start DDR Hue.cmd", "LICENSE", "LICENSE.md", "LICENSE.txt"}
+ROOT_FILES = {"README.md", "CHANGELOG.md", "requirements.txt", "Start DDR Hue.cmd", "LICENSE", "LICENSE.md", "LICENSE.txt"}
 ASSET_TYPES = {".py", ".lua", ".lay"}
 
 

@@ -156,36 +156,45 @@ class App:
 
     def build(self):
         navigation = tk.Frame(self.root, bg=ui_theme.PANEL, padx=12, pady=8)
-        navigation.pack(fill="x")
         self.page_name = tk.StringVar(value="Cabinet")
-        for title in ("Cabinet", "Lights", "Controllers", "Setup"):
+        for title, caption in (("Cabinet", "Cabinet & tests"), ("Lights", "Hue mappings"),
+                               ("Controllers", "Controllers"), ("Setup", "Connections")):
             button = tk.Radiobutton(
-                navigation, text=title, value=title, variable=self.page_name,
+                navigation, text=caption, value=title, variable=self.page_name,
                 command=self.show_page, indicatoron=False, width=13, padx=5, pady=7,
                 bg=ui_theme.CONTROL, fg=ui_theme.TEXT, activebackground=ui_theme.HOVER, activeforeground="#ffffff",
                 selectcolor=ui_theme.ACCENT, highlightbackground=ui_theme.PANEL, highlightcolor=ui_theme.HIGHLIGHT,
                 borderwidth=0, font=("Segoe UI", 10, "bold"),
             )
             button.pack(side="left", padx=(0, 7))
-        controls = ttk.Frame(self.root, padding=12)
-        controls.pack(fill="x")
-        self.game = tk.StringVar()
+        controls = ttk.Frame(self.root, padding=(14, 10), style="Launch.TFrame")
+        controls.pack(fill="x", padx=12, pady=(12, 8))
+        controls.columnconfigure(0, weight=1)
+        controls.columnconfigure(1, weight=1)
+        ttk.Label(controls, text="DDR game", style="Launch.TLabel").grid(row=0, column=0, sticky="w")
+        self.game = tk.StringVar(value="Choose MAME in Connections" if not self.config["mame"] else "")
         self.games = ttk.Combobox(controls, textvariable=self.game, state="readonly", width=46)
-        self.games.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        ttk.Button(controls, text="Scan games", command=self.scan).pack(side="left")
-        ttk.Button(controls, text="Launch MAME", command=self.launch, style="Primary.TButton").pack(side="left", padx=8)
-        self.demo_label = tk.StringVar(value="Demo")
-        self.test_label = tk.StringVar(value="Test Hue lights")
-        ttk.Button(controls, textvariable=self.demo_label, command=self.toggle_demo).pack(side="left")
-        ttk.Button(controls, textvariable=self.test_label, command=self.toggle_hue_test).pack(side="left", padx=(8, 0))
-        status_row = ttk.Frame(self.root)
-        status_row.pack(fill="x", padx=16)
+        self.games.grid(row=1, column=0, sticky="ew", padx=(0, 10), pady=(4, 0))
+        overlay = self.config["overlay"]
+        legacy_overlay = mame.FULL_CABINET_WITH_PADS if overlay is True else "Off"
+        self.overlay = tk.StringVar(value=overlay if overlay in mame.ARTWORK_VIEWS else legacy_overlay)
+        ttk.Label(controls, text="MAME overlay", style="Launch.TLabel").grid(row=0, column=1, sticky="w")
+        overlay_picker = ttk.Combobox(controls, textvariable=self.overlay, state="readonly", width=24,
+                                      values=("Off", *mame.ARTWORK_VIEWS))
+        overlay_picker.grid(row=1, column=1, sticky="ew", padx=(0, 10), pady=(4, 0))
+        overlay_picker.bind("<<ComboboxSelected>>", self.save_overlay)
+        ttk.Button(controls, text="Launch MAME", command=self.launch, style="Primary.TButton").grid(
+            row=1, column=2, sticky="ew", padx=(0, 8), pady=(4, 0))
         self.live_hue_label = tk.StringVar(value="Start live Hue")
-        ttk.Button(status_row, textvariable=self.live_hue_label, command=self.toggle_live_hue).pack(side="right")
-        self.mame_status = tk.StringVar(value="MAME: choose an executable in Setup")
-        self.hue_status = tk.StringVar(value="Hue: saved area available" if self.selected_area() else "Hue: stopped")
-        for status in (self.mame_status, self.hue_status):
-            ttk.Label(status_row, textvariable=status, padding=(0, 2), style="Muted.TLabel").pack(fill="x")
+        ttk.Button(controls, textvariable=self.live_hue_label, command=self.toggle_live_hue, width=15).grid(
+            row=1, column=3, sticky="ew", pady=(4, 0))
+        self.mame_status = tk.StringVar(value="MAME: choose an executable in Connections")
+        self.hue_status = tk.StringVar(value="Hue: saved area available" if self.selected_area() else "Hue: choose an area in Connections")
+        ttk.Label(controls, textvariable=self.mame_status, style="LaunchStatus.TLabel").grid(
+            row=2, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Label(controls, textvariable=self.hue_status, style="LaunchStatus.TLabel").grid(
+            row=3, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        navigation.pack(fill="x", padx=12)
         area = ttk.Frame(self.root)
         area.pack(fill="both", expand=True, padx=12, pady=8)
         preview, lights, controls_tab, setup = (ttk.Frame(area, padding=10) for _ in range(4))
@@ -194,7 +203,7 @@ class App:
         self.build_controllers(controls_tab)
         toolbar = ttk.Frame(preview)
         toolbar.pack(fill="x", pady=(0, 8))
-        ttk.Label(toolbar, text="Cabinet layout", style="Heading.TLabel").pack(side="left", padx=(0, 10))
+        ttk.Label(toolbar, text="Preview layout").pack(side="left", padx=(0, 8))
         preference = self.config["cabinet_layout"]
         self.layout_choice = tk.StringVar(value=preference if preference in LAYOUTS else "Auto")
         picker = ttk.Combobox(toolbar, textvariable=self.layout_choice, values=LAYOUTS,
@@ -202,13 +211,17 @@ class App:
         picker.pack(side="left")
         picker.bind("<<ComboboxSelected>>", self.save_cabinet_layout)
         self.layout_status = tk.StringVar()
-        ttk.Label(toolbar, textvariable=self.layout_status, style="Muted.TLabel").pack(side="left", padx=12)
+        ttk.Label(toolbar, textvariable=self.layout_status, style="Muted.TLabel").pack(side="left", padx=8)
+        self.demo_label = tk.StringVar(value="Preview demo")
+        self.test_label = tk.StringVar(value="Test Hue lights")
         self.manual_label = tk.StringVar(value="Manual Hue test")
-        ttk.Button(toolbar, textvariable=self.manual_label, command=self.toggle_manual_test).pack(side="right")
+        for label, action in ((self.manual_label, self.toggle_manual_test),
+                              (self.test_label, self.toggle_hue_test), (self.demo_label, self.toggle_demo)):
+            ttk.Button(toolbar, textvariable=label, command=action).pack(side="right", padx=(6, 0))
         self.cabinet = Cabinet(preview, on_lamp=self.toggle_test_lamp)
         self.cabinet.pack(side="left", fill="both", expand=True)
         raw = ttk.Frame(preview, padding=(10, 0, 0, 0))
-        raw.pack(side="right", fill="both", expand=True)
+        raw.pack(side="right", fill="y")
         outputs_panel = ttk.Frame(raw)
         outputs_panel.pack(fill="both", expand=True)
         self.outputs = ttk.Treeview(outputs_panel, columns=("value",), height=12)
@@ -241,9 +254,8 @@ class App:
 
         bar = ttk.Frame(lights)
         bar.pack(fill="x", pady=(0, 8))
-        actions = (("Add light", self.edit_light), ("Edit", self.edit_selected),
-                   ("Remove", self.remove_light), ("Start Hue", self.start_hue),
-                   ("Stop Hue", self.stop_hue), ("Check lights", self.check_lights))
+        actions = (("Add a Hue light", self.edit_light), ("Edit mapping", self.edit_selected),
+                   ("Remove mapping", self.remove_light), ("Check light status", self.check_lights))
         for text, action in actions:
             ttk.Button(bar, text=text, command=action).pack(side="left", padx=(0, 7))
         self.light_list = ttk.Treeview(lights, columns=("signals", "state"), selectmode="browse")
@@ -252,32 +264,41 @@ class App:
             self.light_list.heading(key, text=title)
             self.light_list.column(key, width=width)
         self.light_list.pack(fill="both", expand=True)
+        self.light_list.bind("<Double-1>", lambda _event: self.edit_selected())
 
         self.fields = {name: tk.StringVar(value=self.config[name]) for name in ("mame", "host", "bridge")}
-        self.overlay = tk.BooleanVar(value=self.config["overlay"])
-        items = (("MAME executable", "mame"), ("MAME network host", "host"), ("Hue Bridge IPv4", "bridge"))
-        for row, (label, name) in enumerate(items):
-            ttk.Label(setup, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=7)
-            ttk.Entry(setup, textvariable=self.fields[name], width=65).grid(row=row, column=1, sticky="ew")
-        ttk.Button(setup, text="Browse", command=self.browse).grid(row=0, column=2, padx=8)
-        ttk.Checkbutton(setup, text="Show the MAME cabinet overlay when installed",
-                        variable=self.overlay).grid(row=3, column=1, sticky="w", pady=5)
-        setup_buttons = ttk.Frame(setup)
-        setup_buttons.grid(row=4, column=1, sticky="w", pady=8)
-        for text, action in (("Save setup", self.save_setup), ("Pair bridge", self.pair_bridge),
-                             ("Use previous DDR pairing", self.reuse_pairing), ("Refresh areas", self.refresh_areas)):
-            ttk.Button(setup_buttons, text=text, command=action).pack(side="left", padx=(0, 6))
-        ttk.Label(setup, text="Entertainment area").grid(row=5, column=0, sticky="w")
+        mame_settings = ttk.LabelFrame(setup, text="MAME", padding=(12, 8))
+        mame_settings.pack(fill="x", pady=(0, 12))
+        hue_settings = ttk.LabelFrame(setup, text="Philips Hue", padding=(12, 8))
+        hue_settings.pack(fill="x", pady=(0, 12))
+        for section in (mame_settings, hue_settings):
+            section.columnconfigure(1, weight=1)
+        fields = ((mame_settings, 0, "MAME executable", "mame"),
+                  (mame_settings, 1, "MAME network host", "host"),
+                  (hue_settings, 0, "Bridge IP address", "bridge"))
+        for section, row, label, name in fields:
+            ttk.Label(section, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=4)
+            ttk.Entry(section, textvariable=self.fields[name], width=40).grid(row=row, column=1, sticky="ew")
+        ttk.Button(mame_settings, text="Browse for MAME", command=self.browse).grid(
+            row=0, column=2, padx=(8, 0), sticky="ew")
+        ttk.Button(mame_settings, text="Rescan games", command=self.scan).grid(
+            row=1, column=2, padx=(8, 0), sticky="ew")
+        ttk.Button(hue_settings, text="Pair bridge", command=self.pair_bridge).grid(
+            row=0, column=2, padx=(8, 0), sticky="ew")
+        ttk.Label(hue_settings, text="Entertainment area").grid(row=1, column=0, sticky="w")
         self.area_name = tk.StringVar()
-        self.area_picker = ttk.Combobox(setup, textvariable=self.area_name, state="readonly")
-        self.area_picker.grid(row=5, column=1, sticky="ew")
+        self.area_picker = ttk.Combobox(hue_settings, textvariable=self.area_name, state="readonly")
+        self.area_picker.grid(row=1, column=1, sticky="ew", pady=4)
         self.area_picker.bind("<<ComboboxSelected>>", self.select_area)
         self.show_areas()
-        ttk.Label(setup, wraplength=690, text=(
-            "For a new pairing, press the bridge button before clicking Pair bridge. In the Hue app, "
-            "open Settings > Entertainment areas. DDR Hue remembers the selected area and checks it in the background."
-        )).grid(row=6, column=1, sticky="w", pady=12)
-        setup.columnconfigure(1, weight=1)
+        ttk.Button(hue_settings, text="Refresh areas", command=self.refresh_areas).grid(
+            row=1, column=2, padx=(8, 0), sticky="ew")
+        ttk.Label(hue_settings, style="Muted.TLabel", wraplength=610, text=(
+            "Press the button on your Hue Bridge before pairing. Create an Entertainment area in the Hue app."
+        )).grid(row=2, column=1, sticky="w", pady=5)
+        ttk.Button(hue_settings, text="Reuse previous pairing", command=self.reuse_pairing).grid(
+            row=3, column=1, sticky="w", pady=(2, 0))
+        ttk.Button(setup, text="Save connections", command=self.save_setup, style="Primary.TButton").pack(anchor="w")
 
     def effective_layout(self):
         process = self.session.process
@@ -398,6 +419,11 @@ class App:
             self.fields["mame"].set(path)
             self.save_setup()
 
+    def save_overlay(self, _event=None):
+        overlay = self.overlay.get()
+        self.config["overlay"] = overlay if overlay in mame.ARTWORK_VIEWS else False
+        self.persist()
+
     def save_setup(self):
         exe = self.fields["mame"].get().strip()
         if exe and not Path(exe).is_file():
@@ -414,7 +440,7 @@ class App:
             self.areas = []
             self.show_areas()
             self.hue_status.set("Hue: select an area after pairing")
-        self.config.update(mame=exe, host=host, bridge=bridge, overlay=self.overlay.get())
+        self.config.update(mame=exe, host=host, bridge=bridge)
         self.session.host = host
         self.persist()
         self.scan()
@@ -422,7 +448,7 @@ class App:
     def scan(self):
         exe = self.config["mame"]
         if not exe:
-            self.mame_status.set("MAME: choose an executable in Setup")
+            self.mame_status.set("MAME: choose an executable in Connections")
             return
 
         def show_games(result):
@@ -447,7 +473,7 @@ class App:
             return
         selected = self.catalog.get(self.game.get())
         if not selected or self.catalog_exe != self.config["mame"]:
-            self.fail("Scan games and choose a DDR version first.")
+            self.fail("Choose a DDR game first. If the list is empty, open Connections and select Rescan games.")
             return
         try:
             profile_id = self.config["profile"]
@@ -464,7 +490,7 @@ class App:
 
     def bridge(self):
         if not self.credentials or self.credentials.get("host") != self.fields["bridge"].get().strip():
-            raise ValueError("Pair this bridge or use the previous DDR pairing in Setup.")
+            raise ValueError("Open Connections to pair the bridge or reuse a previous pairing.")
         return hue.Bridge(self.credentials["host"], self.credentials)
 
     def pair_bridge(self):
@@ -602,7 +628,7 @@ class App:
             return
         area = self.selected_area()
         if area is None:
-            self.fail("In Setup, refresh Entertainment areas and choose one first.")
+            self.fail("Open Connections, refresh Entertainment areas and choose an area.")
             return
         existing = self.config["lights"]
         used = {light["target"] for i, light in enumerate(existing) if i != index}
@@ -703,7 +729,7 @@ class App:
         try:
             bridge = self.bridge()
             if not self.config["area"]:
-                raise ValueError("Select an Entertainment area in Setup.")
+                raise ValueError("Select an Entertainment area in Connections.")
             area = self.config["area"]
             targets = {light["target"] for light in self.config["lights"]}
             if not targets:
@@ -798,7 +824,7 @@ class App:
             self.cabinet.canvas.configure(cursor="")
             self.channel_test.pack_forget()
         self.demo = None
-        self.demo_label.set("Demo")
+        self.demo_label.set("Preview demo")
         self.test_label.set("Test Hue lights")
 
     def check_lights(self):

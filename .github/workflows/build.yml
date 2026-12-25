@@ -1,10 +1,17 @@
-name: Build and checks
+name: Checks and releases
 
 on:
   push:
     branches: ['**']
   pull_request:
+  schedule:
+    - cron: '27 8 * * 1'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a Windows release after all checks pass
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -93,7 +100,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     outputs:
-      artifact: ${{ steps.artifact.outputs.name }}
+      artifact: windows-zip-${{ github.run_attempt }}
       tag: ${{ steps.bundle.outputs.tag }}
       archive: ${{ steps.bundle.outputs.archive }}
       checksum: ${{ steps.bundle.outputs.checksum }}
@@ -126,13 +133,10 @@ jobs:
           } finally {
             Pop-Location
           }
-      - name: Name the tested artifact
-        id: artifact
-        run: '"name=windows-zip-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT'
       - name: Upload tested ZIP and checksum
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ steps.artifact.outputs.name }}
+          name: windows-zip-${{ github.run_attempt }}
           path: |
             dist/${{ steps.bundle.outputs.archive }}
             dist/${{ steps.bundle.outputs.checksum }}
@@ -140,19 +144,26 @@ jobs:
 
   release:
     name: Publish GitHub release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish &&
+       github.ref_name == github.event.repository.default_branch)
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.package.outputs.artifact }}
-          path: release
+          path: dist
       - name: Publish the verified build
-        working-directory: release
+        working-directory: dist
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -162,6 +173,19 @@ jobs:
           CHECKSUM: ${{ needs.package.outputs.checksum }}
         run: |
           sha256sum --check "$CHECKSUM"
+          previous="$(git describe --tags --match 'v[0-9]*' --exclude "$TAG" --abbrev=0 "$GITHUB_SHA" 2>/dev/null || true)"
+          range="$GITHUB_SHA"
+          if [[ -n "$previous" ]]; then
+            range="$previous..$GITHUB_SHA"
+          fi
+          changelog="CHANGELOG-$TAG.md"
+          {
+            printf '# DDR Hue %s\n\n' "$TAG"
+            git log --no-merges --format='- %s (%h)' "$range" --
+            if [[ -n "$previous" ]]; then
+              printf '\n[Full comparison](%s/%s/compare/%s...%s)\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$previous" "$TAG"
+            fi
+          } > "$changelog"
           tag_sha="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha' 2>/dev/null || true)"
           if [[ -n "$tag_sha" && "$tag_sha" != "$GITHUB_SHA" ]]; then
             echo "Tag $TAG points to another commit" >&2
@@ -171,16 +195,17 @@ jobs:
             if [[ "$draft" == "true" ]]; then
               target="$(gh release view "$TAG" --json targetCommitish --jq '.targetCommitish')"
               [[ "$target" == "$GITHUB_SHA" ]]
-              gh release upload "$TAG" "$ARCHIVE" "$CHECKSUM" --clobber
+              gh release upload "$TAG" "$ARCHIVE" "$CHECKSUM" "$changelog" --clobber
               gh release edit "$TAG" --draft=false
             else
               [[ "$tag_sha" == "$GITHUB_SHA" ]]
               assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
               grep -Fxq "$ARCHIVE" <<< "$assets"
               grep -Fxq "$CHECKSUM" <<< "$assets"
+              grep -Fxq "$changelog" <<< "$assets"
               echo "Release $TAG is already published."
             fi
           else
-            gh release create "$TAG" "$ARCHIVE" "$CHECKSUM" --target "$GITHUB_SHA" \
-              --title "DDR Hue $TAG" --generate-notes
+            gh release create "$TAG" "$ARCHIVE" "$CHECKSUM" "$changelog" --target "$GITHUB_SHA" \
+              --title "DDR Hue $TAG" --notes-file "$changelog"
           fi

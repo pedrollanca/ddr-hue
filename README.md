@@ -3,7 +3,9 @@
 DDR Hue is a Windows companion for Dance Dance Revolution and Dancing Stage in MAME. It previews arcade cabinet lights, maps those signals to Philips Hue Entertainment channels, and reuses controller profiles across compatible games.
 
 <!-- STATUS BADGES START -->
-[Builds](https://github.com/pedrollanca/ddr-hue/actions) · [Releases](https://github.com/pedrollanca/ddr-hue/releases)
+[![CI, security and packaging](https://github.com/pedrollanca/ddr-hue/actions/workflows/build.yml/badge.svg?event=push)](https://github.com/pedrollanca/ddr-hue/actions/workflows/build.yml)
+[![Windows releases](https://img.shields.io/badge/Windows-releases-blue)](https://github.com/pedrollanca/ddr-hue/releases)
+[![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 <!-- STATUS BADGES END -->
 
 ## Quick start
@@ -71,9 +73,11 @@ python -m coverage report
 
 ## Builds and releases
 
-[GitHub Actions](.github/workflows/build.yml) runs Ruff, Bandit, a runtime dependency audit, Windows tests on Python 3.11 and 3.12, and an extracted ZIP smoke test. The coverage check requires 50% combined statement and branch coverage. Coverage and security reports are available as workflow artifacts.
+[GitHub Actions](.github/workflows/build.yml) runs Ruff, Bandit, a runtime dependency audit, Windows tests on Python 3.11 and 3.12, and an extracted ZIP smoke test. Checks run on pushes and pull requests, with a weekly run to catch newly disclosed vulnerabilities. The coverage check requires 50% combined statement and branch coverage. Coverage, security reports, and successful test builds are available as workflow artifacts.
 
-A successful push to **main** publishes a tested Windows ZIP, SHA-256 checksum, and Git tag. The major and minor version come from [ddr_hue/VERSION](ddr_hue/VERSION), and the workflow run number becomes the patch version. For example, the **0.1.0** series at run **42** publishes **v0.1.42**. Pull requests and other branches build and test the ZIP without publishing a release.
+To publish from the default branch, open **Actions → Checks and releases → Run workflow** and select **Publish a Windows release after all checks pass**. A successful push to **main** also publishes a release. Each release includes the tested Windows ZIP, a SHA-256 checksum, and a Markdown changelog generated from commits since the previous release tag. See [CHANGELOG.md](CHANGELOG.md) for project highlights.
+
+The major and minor version come from [ddr_hue/VERSION](ddr_hue/VERSION), and the workflow run number becomes the patch version. For example, run **42** in the **0.1** series publishes **v0.1.42**.
 
 - Build a local ZIP with **python scripts/package_release.py**. Add **--run-number 42** to reproduce a CI build's version.
 - Check the application version with **python -m ddr_hue --version**.

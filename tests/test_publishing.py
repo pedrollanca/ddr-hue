@@ -45,8 +45,9 @@ class PublishingTests(unittest.TestCase):
         self.assertEqual(slug, "example-owner/ddr-hue")
         original = f"# DDR Hue\n\n{BEGIN}\nPending\n{END}\n\nUsage"
         updated = update_readme(original, slug)
-        self.assertIn("actions/workflows/build.yml/badge.svg?branch=main&event=push", updated)
-        self.assertIn("github.com/example-owner/ddr-hue/releases/latest", updated)
+        self.assertIn("actions/workflows/build.yml/badge.svg?event=push", updated)
+        self.assertIn("github.com/example-owner/ddr-hue/releases", updated)
+        self.assertIn("](LICENSE)", updated)
         self.assertTrue(updated.endswith("\n\nUsage"))
         self.assertEqual(update_readme(updated, slug), updated)
         with self.assertRaises(ValueError):

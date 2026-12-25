@@ -22,9 +22,10 @@ def update_readme(text, slug):
         raise ValueError("README.md is missing its status badge markers.")
     github = f"https://github.com/{slug}"
     badges = (
-        f"[![Build and checks]({github}/actions/workflows/build.yml/badge.svg?branch=main&event=push)]"
-        f"({github}/actions/workflows/build.yml)  \n"
-        f"[![Latest release](https://img.shields.io/github/v/release/{slug})]({github}/releases/latest)"
+        f"[![CI, security and packaging]({github}/actions/workflows/build.yml/badge.svg?event=push)]"
+        f"({github}/actions/workflows/build.yml)\n"
+        f"[![Windows releases](https://img.shields.io/badge/Windows-releases-blue)]({github}/releases)\n"
+        "[![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)"
     )
     before = text.split(BEGIN, 1)[0]
     after = text.split(END, 1)[1]
